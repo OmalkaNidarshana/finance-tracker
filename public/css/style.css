@@ -344,7 +344,7 @@ input[type=file]::file-selector-button { min-height: 32px; margin-right: 12px; p
 .toast { position: fixed; z-index: 60; left: 50%; bottom: 72px; transform: translateX(-50%); padding: 12px 22px; border-radius: 10px; background: var(--ink); color: var(--bg); font-weight: 600; max-width: calc(100vw - 32px); }
 
 /* ===================== Tablet and phone ===================== */
-@media (max-width: 1180px) { .footer-about { display: none; } }
+@media (max-width: 1340px) { .footer-about { display: none; } }
 @media (max-width: 860px) {
   /* The navigation bar holds the bottom edge on phones, so the footer closes the page instead */
   .footer { position: static; height: auto; flex-direction: column; align-items: flex-start; padding: 18px var(--gutter) 14px; }

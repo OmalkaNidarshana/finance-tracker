@@ -1,6 +1,6 @@
 /* Design templates, chosen on the Account page (see /js/design.js).
-   "Classic" is style.css as it stands. Each block below changes layout and shape only;
-   colours come from brand.css. This file is for screens: printing always uses style.css. */
+   "Classic" is style.css as it stands. First come the layouts, then the look of each design:
+   sections, cards, tables, forms, menus. Colours come from brand.css. This file is for screens: printing always uses style.css. */
 
 /* ===================== Picker and comparison bar ===================== */
 .design-panel { margin-bottom: 20px; }
@@ -11,13 +11,14 @@
 .design-card:has(:checked) { border-color: var(--action); }
 .design-card:has(:focus-visible) { outline: 3px solid var(--in); outline-offset: 2px; }
 .design-card input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
-.design-card svg { display: block; width: 100%; border-radius: 6px; background: var(--fill); border: 1px solid var(--line); }
+.design-card svg { display: block; width: 100%; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }
 .design-name { font-weight: 700; }
 .design-card:has(:checked) .design-name::after { content: 'In use'; float: right; padding: 1px 9px; border-radius: 99px; background: var(--action); color: var(--on-action); font-size: 13px; font-weight: 600; }
 .design-about { color: var(--muted); font-size: 14px; line-height: 1.4; }
 .sk-card { fill: var(--card); }
-.sk-panel { fill: var(--navy); }
-.sk-light { fill: #fff; }
+.sk-panel { fill: var(--panel); }
+.sk-light { fill: var(--on-panel); }
+.sk-accent { fill: var(--accent); }
 .sk-ink { fill: var(--ink); }
 .sk-muted { fill: var(--muted); opacity: .5; }
 .sk-line { fill: var(--muted); opacity: .4; }
@@ -104,7 +105,6 @@ body:has(#app.hidden) .design-bar { display: none; }
 [data-ui=focus] .day h2 span { display: inline; margin-left: 8px; }
 [data-ui=focus] .design-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
 @media (min-width: 861px) {
-  [data-ui=focus] .topbar { background: var(--bg); border: 0; }
   [data-ui=focus] .topnav { margin-inline: auto; padding: 4px; background: var(--card); border-radius: 99px; }
   [data-ui=focus] .nav-tab.active { background: var(--action); color: var(--on-action); }
 }
@@ -192,4 +192,154 @@ body:has(#app.hidden) .design-bar { display: none; }
   [data-ui=compact] .hero-chart { order: -2; grid-column: span 2; min-height: 320px; }
   [data-ui=compact] #view-dashboard > .owed { order: -1; grid-column: span 1; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: space-between; }
   [data-ui=compact] .owed dl { gap: 8px; }
+}
+
+/* ##################### Looks ##################### */
+
+/* ===================== Workspace: titled sections, striped tables ===================== */
+[data-ui=workspace] .topbar { background: var(--bar); border-color: var(--bar); color: #fff; }
+[data-ui=workspace] .topbar .logo img { content: url(/brand/logo-dark.png); }
+[data-ui=workspace] .nav-tab { color: #AEBBD0; border-radius: 6px; }
+[data-ui=workspace] .nav-tab:hover { color: #fff; background: rgb(255 255 255 / .08); }
+[data-ui=workspace] .nav-tab.active { background: var(--action); color: var(--on-action); }
+[data-ui=workspace] #logout-btn { background: none; border-color: #45536A; color: #fff; }
+[data-ui=workspace] .bnav-btn.active { color: var(--link); box-shadow: inset 0 3px var(--action); }
+[data-ui=workspace] :is(.btn, .segmented, .seg-btn, .txn-totals, .detail-owed, .notice, input:not([type=checkbox]), select) { border-radius: 6px; }
+[data-ui=workspace] :is(.hero-balance, .hero-chart, .block, .owed, #txn-list, .loan-card, .modal) { border-radius: 8px; }
+[data-ui=workspace] :is(input:not([type=checkbox]), select) { background: var(--card); border-color: color-mix(in srgb, var(--muted) 55%, var(--line)); }
+[data-ui=workspace] .segmented { background: var(--card); border: 1px solid var(--line); padding: 3px; }
+/* The title of a section is a band across its top */
+[data-ui=workspace] :is(.block, .hero-chart) { padding: 20px; }
+[data-ui=workspace] :is(.block > h2, .block > .block-head, .block > .chart-head, .hero-chart > .chart-head) { margin: -20px -20px 16px; padding: 12px 20px; min-height: 52px; align-items: center; background: var(--band); border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; }
+[data-ui=workspace] :is(.block, .hero-chart) h2 { font-size: 17px; line-height: 1.6; }
+[data-ui=workspace] .block > .block-head { padding-block: 3px; }
+[data-ui=workspace] .chart-head h2 { margin: 0; }
+[data-ui=workspace] .chart-head select { min-height: 38px; padding-block: 4px; }
+[data-ui=workspace] .hero-pair div:first-child dd { color: var(--in); }
+[data-ui=workspace] .hero-pair div + div dd { color: var(--out); }
+[data-ui=workspace] .entry { border-radius: 0; border-bottom: 1px solid var(--line); }
+[data-ui=workspace] .entry:last-child { border-bottom: 0; }
+[data-ui=workspace] .entry-amount.income { color: var(--in); }
+[data-ui=workspace] .entry-amount::after { display: none; }
+[data-ui=workspace] #txn-list { padding: 0; overflow: hidden; }
+[data-ui=workspace] .day { display: block; padding: 0; }
+[data-ui=workspace] .day h2 { padding: 8px 20px; background: var(--band); font-size: 14px; }
+[data-ui=workspace] .day h2 span { display: inline; margin-left: 8px; }
+[data-ui=workspace] .day .entry { width: 100%; margin: 0; padding-inline: 20px; }
+[data-ui=workspace] .loan-card { padding: 0 20px 20px; overflow: hidden; }
+[data-ui=workspace] .loan-top { margin: 0 -20px 12px; padding: 12px 20px; background: var(--band); border-bottom: 1px solid var(--line); font-size: 17px; }
+[data-ui=workspace] .loan-owed { margin-top: 12px; font-size: 26px; }
+[data-ui=workspace] :is(.progress, .cat-bar) { border-radius: 2px; }
+[data-ui=workspace] table { border: 1px solid var(--line); }
+[data-ui=workspace] :is(th, td), [data-ui=workspace] :is(th, td):last-child { padding: 10px 12px; }
+[data-ui=workspace] th { background: var(--band); color: var(--ink); }
+[data-ui=workspace] tbody tr:nth-child(even) { background: var(--fill); }
+[data-ui=workspace] tbody tr:hover { background: var(--tint); }
+[data-ui=workspace] .modal-head { margin: -24px -28px 16px; padding: 10px 28px; background: var(--bar); color: #fff; }
+[data-ui=workspace] .modal-head h2 { font-size: 19px; }
+
+/* ===================== Focus: floating cards, pill rows ===================== */
+[data-ui=focus] body { font-family: ui-rounded, 'SF Pro Rounded', 'Figtree', 'Segoe UI', Arial, sans-serif; }
+[data-ui=focus] :is(.hero-chart, .block, .owed, .loan-card) { border: 0; box-shadow: 0 10px 30px rgb(60 35 110 / .09); }
+[data-ui=focus] .hero-pair > div:first-child { background: var(--tint); }
+[data-ui=focus] .hero-pair > div + div { background: var(--tint-out); }
+[data-ui=focus] .hero-number { color: var(--link); }
+[data-ui=focus] .block h2 { font-size: 20px; }
+[data-ui=focus] .entry { width: 100%; margin: 8px 0 0; padding: 12px 14px 12px 18px; background: var(--fill); border-radius: 20px; }
+[data-ui=focus] .entry:hover { background: var(--tint); }
+[data-ui=focus] .entry-amount { padding: 5px 12px; border-radius: 99px; background: var(--tint-out); }
+[data-ui=focus] .entry-amount.income { background: var(--tint); }
+[data-ui=focus] .entry-amount::after { display: none; }
+[data-ui=focus] #txn-list { background: none; border: 0; padding: 0; }
+[data-ui=focus] .day { border: 0; padding: 10px 0; }
+[data-ui=focus] .day h2 { padding-left: 18px; }
+[data-ui=focus] .day .entry { background: var(--card); }
+[data-ui=focus] .cat-bar, [data-ui=focus] .plan-row .progress { height: 12px; }
+[data-ui=focus] .plan-row .progress { background: var(--card); }
+[data-ui=focus] .loan-card { background: var(--card); }
+[data-ui=focus] .loan-owed { color: var(--link); }
+[data-ui=focus] table { border-collapse: separate; border-spacing: 0 6px; }
+[data-ui=focus] :is(th, td), [data-ui=focus] :is(th, td):last-child { border: 0; padding: 10px 14px; }
+[data-ui=focus] th, [data-ui=focus] th:last-child { padding-block: 0; }
+[data-ui=focus] .topbar { background: var(--bar); border: 0; }
+[data-ui=focus] td { background: var(--fill); }
+[data-ui=focus] td:first-child { border-radius: 14px 0 0 14px; }
+[data-ui=focus] td:last-child { border-radius: 0 14px 14px 0; }
+[data-ui=focus] :is(.repay-row, .user-row) { border: 0; margin-top: 8px; padding: 12px 18px; background: var(--fill); border-radius: 18px; }
+[data-ui=focus] .btn-outline { background: var(--tint); border-color: transparent; }
+[data-ui=focus] .segmented { background: var(--card); }
+[data-ui=focus] :is(.block, .modal) .segmented { background: var(--fill); }
+[data-ui=focus] .filter-row :is(input, select) { background: var(--card); border-color: transparent; }
+[data-ui=focus] :is(.modal, .detail-owed, .design-card) { border-radius: 28px; }
+[data-ui=focus] .design-card svg { border-radius: 16px; }
+[data-ui=focus] .design-bar { border-radius: 99px; }
+[data-ui=focus] .bnav-btn { border-radius: 18px; }
+[data-ui=focus] .bnav-btn.active { background: var(--tint); }
+
+/* ===================== Ledger: ruled tables, forms filled in on a line ===================== */
+[data-ui=ledger] :is(.block > h2, .block > .block-head, .block > .chart-head) { margin-bottom: 0; padding-bottom: 12px; border-bottom: 1px solid var(--ink); }
+[data-ui=ledger] .block > .block-head { margin-top: -12px; padding-bottom: 0; }
+[data-ui=ledger] .block > .block-head + div { margin-top: 0; }
+[data-ui=ledger] .block > .hint { margin-top: 12px; }
+[data-ui=ledger] :is(input:not([type=checkbox], [type=file]), select) { background: transparent; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; padding-inline: 4px; }
+[data-ui=ledger] :is(input:not([type=checkbox]), select):focus { background: var(--fill); }
+[data-ui=ledger] .segmented { background: none; padding: 0; gap: 0; border: 1px solid var(--ink); }
+[data-ui=ledger] .seg-btn { border-radius: 0; }
+[data-ui=ledger] .btn-outline { background: none; border: 1px solid var(--ink); }
+[data-ui=ledger] .txn-totals { background: none; border-block: 1px solid var(--ink); border-radius: 0; padding-inline: 4px; }
+[data-ui=ledger] .loan-top { margin: 0 -24px 12px; padding: 0 24px 12px; border-bottom: 3px double var(--out); }
+[data-ui=ledger] .progress { height: 6px; background: none; border: 1px solid var(--ink); border-radius: 0; }
+[data-ui=ledger] .pill { background: none; border: 1px solid currentColor; }
+[data-ui=ledger] table { border-top: 2px solid var(--ink); border-bottom: 4px double var(--ink); background: var(--card); }
+[data-ui=ledger] th { font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; color: var(--ink); border-bottom: 1px solid var(--ink); }
+[data-ui=ledger] :is(th, td), [data-ui=ledger] :is(th, td):last-child { padding: 8px 10px; }
+[data-ui=ledger] :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
+[data-ui=ledger] :is(th, td):nth-child(2) { border-left: 3px double var(--out); }
+[data-ui=ledger] .modal { border: 2px solid var(--ink); }
+[data-ui=ledger] .modal-head { border-bottom: 3px double var(--out); }
+[data-ui=ledger] .bnav-btn.active { box-shadow: inset 0 3px var(--action); }
+
+/* ===================== Compact: black and amber, figures in fixed width ===================== */
+[data-ui=compact] .logo img { content: url(/brand/logo-dark.png); }
+[data-ui=compact] :is(.hero-balance, .hero-chart, .block, .owed, #txn-list, .loan-card, .btn, .nav-tab, .entry, .segmented, .seg-btn, .txn-totals, .modal, .detail-owed, .design-card, .design-bar, .pill, .progress, .cat-bar, .split-bar, .notice, .chart-tip, .toast, input:not([type=checkbox]), select) { border-radius: 0; }
+[data-ui=compact] :is(.hero-number, .hero-pair dd, .owed-number, .owed dd, .owe-line strong, .entry-amount, .plan-value, .loan-owed, .num, .cat-top span:last-child, .sum-line strong, .report-summary dd, .stats dd, .detail-owed strong, .chart-tip strong, .repay-row span:last-child, .input-amount) { font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; letter-spacing: -.03em; }
+[data-ui=compact] .hero-balance { border: 1px solid var(--line); }
+[data-ui=compact] .hero-number { color: var(--action); font-size: clamp(16px, calc(100cqi / (var(--chars, 12) * .64)), 44px); }
+[data-ui=compact] .hero-pair { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
+[data-ui=compact] .hero-pair dd { font-size: 14px; }
+[data-ui=compact] .hero-pair div:first-child dd { color: var(--in); }
+[data-ui=compact] .hero-pair div + div dd { color: var(--out); }
+[data-ui=compact] .owed-number { font-size: clamp(17px, 1.7vw, 24px); }
+[data-ui=compact] .loan-owed { color: var(--action); font-size: 20px; }
+[data-ui=compact] .owed dd { font-size: 14px; }
+[data-ui=compact] .report-summary dd { font-size: clamp(14px, 1.9vw, 22px); }
+[data-ui=compact] :is(.block > h2, .block > .block-head, .block > .chart-head, .hero-chart > .chart-head) { margin: -16px -16px 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); align-items: center; }
+[data-ui=compact] .hero-chart > .chart-head { margin-right: -14px; }
+[data-ui=compact] .block > .block-head { padding-block: 0; }
+[data-ui=compact] :is(.block, .hero-chart, .owed) h2 { color: var(--action); font-size: 15px; font-weight: 600; }
+[data-ui=compact] .chart-head h2 { margin: 0; }
+[data-ui=compact] .nav-tab.active { background: none; color: var(--action); box-shadow: inset 0 -2px var(--action); }
+[data-ui=compact] .bnav-btn.active { color: var(--action); }
+[data-ui=compact] .btn-outline { background: none; }
+[data-ui=compact] .segmented { padding: 0; gap: 0; border: 1px solid var(--line); }
+[data-ui=compact] .entry { border-bottom: 1px dotted var(--line); }
+[data-ui=compact] .entry-amount { color: var(--out); }
+[data-ui=compact] .entry-amount.income { color: var(--in); }
+[data-ui=compact] .entry-amount::after { display: none; }
+[data-ui=compact] .txn-totals { border: 1px solid var(--line); background: var(--card); }
+[data-ui=compact] .loan-top { font-size: 16px; }
+[data-ui=compact] table { font-size: 13px; }
+[data-ui=compact] :is(th, td), [data-ui=compact] :is(th, td):last-child { padding: 5px 8px; border: 1px solid var(--line); }
+[data-ui=compact] th { background: var(--fill); color: var(--action); font-size: 13px; }
+[data-ui=compact] tbody tr:hover { background: var(--tint); }
+[data-ui=compact] .modal { border: 1px solid var(--action); }
+[data-ui=compact] .modal-head h2 { font-size: 20px; color: var(--action); }
+
+/* Dark logos: the symbol alone where the bar is tight, as in index.html */
+@media (max-width: 340px), (min-width: 861px) and (max-width: 980px) {
+  :is([data-ui=workspace], [data-ui=compact]) .topbar .logo img { content: url(/brand/symbol-dark.png); }
+}
+@media (max-width: 600px) {
+  [data-ui=workspace] .modal-head { margin: -18px -20px 14px; padding-inline: 20px; }
+  :is([data-ui=workspace], [data-ui=focus], [data-ui=ledger]) :is(th, td), :is([data-ui=workspace], [data-ui=focus], [data-ui=ledger]) :is(th, td):last-child { padding: 8px 6px; }
 }
