@@ -5,32 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ledger — Personal Finance Tracker</title>
 <meta name="description" content="Track monthly income, expenses, and interest on money lent out.">
-<meta name="theme-color" content="#2F4F3A">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131313" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<!-- When the frontend changes, bump ?v= here and in sw.js together -->
+<link rel="stylesheet" href="/css/style.css?v=3">
 </head>
 <body>
 
 <!-- ===== Login screen ===== -->
-<div id="login-screen" class="login-screen hidden">
-  <div class="login-card">
-    <div class="login-mark">
-      <svg width="40" height="40" viewBox="0 0 40 40" fill="none"><rect x="6" y="4" width="28" height="32" rx="2" stroke="currentColor" stroke-width="2"/><line x1="12" y1="13" x2="28" y2="13" stroke="currentColor" stroke-width="1.5"/><line x1="12" y1="19" x2="28" y2="19" stroke="currentColor" stroke-width="1.5"/><line x1="12" y1="25" x2="22" y2="25" stroke="currentColor" stroke-width="1.5"/></svg>
-    </div>
-    <h1>Ledger</h1>
-    <p class="login-sub">Your books, kept simply.</p>
-    <form id="login-form">
+<div id="login-screen" class="login hidden">
+  <div class="login-field" aria-hidden="true">
+    <svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice">
+      <rect x="40" y="70" width="320" height="110"/>
+      <rect x="40" y="220" width="190" height="110"/>
+    </svg>
+  </div>
+  <div class="login-side">
+    <form id="login-form" class="form">
+      <h1>Ledger</h1>
+      <p class="hint">Income, expenses and money lent, in one place.</p>
       <label for="login-username">Username</label>
       <input type="text" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
       <label for="login-password">Password</label>
       <input type="password" id="login-password" autocomplete="current-password" required>
-      <button type="submit" class="btn btn-primary btn-block">Open the ledger</button>
-      <p id="login-error" class="form-error hidden"></p>
+      <button type="submit" class="btn btn-primary btn-block">Log in</button>
+      <p id="login-error" class="form-error hidden" role="alert"></p>
     </form>
   </div>
 </div>
@@ -38,247 +44,246 @@
 <!-- ===== App shell ===== -->
 <div id="app" class="app hidden">
 
-  <aside class="spine">
-    <div class="spine-brand">
-      <svg width="26" height="26" viewBox="0 0 40 40" fill="none"><rect x="6" y="4" width="28" height="32" rx="2" stroke="currentColor" stroke-width="2"/><line x1="12" y1="13" x2="28" y2="13" stroke="currentColor" stroke-width="1.5"/><line x1="12" y1="19" x2="28" y2="19" stroke="currentColor" stroke-width="1.5"/><line x1="12" y1="25" x2="22" y2="25" stroke="currentColor" stroke-width="1.5"/></svg>
-      <span>Ledger</span>
-    </div>
-    <nav class="spine-nav">
-      <button class="nav-tab active" data-view="dashboard"><span class="tab-index">01</span>Dashboard</button>
-      <button class="nav-tab" data-view="transactions"><span class="tab-index">02</span>Income &amp; Expenses</button>
-      <button class="nav-tab" data-view="loans"><span class="tab-index">03</span>Money Lent Out</button>
-      <button class="nav-tab" data-view="account"><span class="tab-index">04</span>Account</button>
+  <header class="topbar">
+    <span class="brand">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="7" fill="#ffd91a"/><path d="M7 8h16v5H7zM7 17h10v5H7z" fill="#111"/></svg>
+      Ledger
+    </span>
+    <nav class="topnav" aria-label="Main">
+      <button class="nav-tab" data-view="dashboard">Overview</button>
+      <button class="nav-tab" data-view="transactions">Entries</button>
+      <button class="nav-tab" data-view="loans">Lent out</button>
+      <button class="nav-tab" data-view="account">Account</button>
     </nav>
-    <button id="logout-btn" class="spine-logout">Close the ledger</button>
-  </aside>
+    <button class="btn btn-primary top-add" data-add-txn>New entry</button>
+  </header>
 
-  <main class="content">
+  <main>
 
-    <!-- ---- Dashboard ---- -->
-    <section id="view-dashboard" class="view">
-      <header class="view-header">
+    <!-- ---- Overview ---- -->
+    <section id="view-dashboard" class="view hidden">
+      <div class="hero">
+        <div class="hero-balance">
+          <div class="month-picker">
+            <button id="month-prev" class="icon-btn" aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+            <h1 id="dash-month-label" aria-live="polite">—</h1>
+            <button id="month-next" class="icon-btn" aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
+          <div class="hero-figure">
+            <p id="balance-label">Left over</p>
+            <p class="hero-number" id="tally-balance">Rs 0.00</p>
+          </div>
+          <dl class="hero-pair">
+            <div><dt>Money in</dt><dd id="tally-income">Rs 0.00</dd></div>
+            <div><dt>Money out</dt><dd id="tally-expense">Rs 0.00</dd></div>
+          </dl>
+        </div>
+        <div class="hero-chart">
+          <div class="chart-head">
+            <h2>Running total</h2>
+            <p class="legend"><span class="key in"></span>Money in <span class="key out"></span>Money out</p>
+          </div>
+          <div id="flow-chart" class="flow-chart"></div>
+        </div>
+      </div>
+
+      <div class="columns">
+        <div class="block">
+          <h2>Where it went</h2>
+          <div id="category-breakdown"></div>
+          <div id="income-block" class="hidden">
+            <h3>Where it came from</h3>
+            <div id="income-breakdown"></div>
+          </div>
+        </div>
+        <div class="block">
+          <div class="block-head"><h2>Recent entries</h2><button class="btn-link" data-go="transactions">See all</button></div>
+          <div id="recent-transactions"></div>
+        </div>
+      </div>
+
+      <div class="owed">
         <div>
-          <p class="eyebrow">This month</p>
-          <h1 id="dash-month-label">—</h1>
+          <h2>Owed to you</h2>
+          <p class="owed-number" id="sum-total">Rs 0.00</p>
+          <p class="owed-note"><span id="sum-active-loans">0 active loans</span>, interest to today</p>
         </div>
-        <div class="month-picker">
-          <button id="month-prev" class="icon-btn" aria-label="Previous month">‹</button>
-          <span id="month-current">—</span>
-          <button id="month-next" class="icon-btn" aria-label="Next month">›</button>
+        <div class="owed-split">
+          <div class="split-bar" aria-hidden="true"><span id="split-principal"></span><span id="split-interest"></span></div>
+          <dl>
+            <div><dt><span class="key principal"></span>Principal</dt><dd id="sum-principal">Rs 0.00</dd></div>
+            <div><dt><span class="key interest"></span>Interest</dt><dd id="sum-interest">Rs 0.00</dd></div>
+          </dl>
+          <button class="btn btn-outline" data-go="loans">View loans</button>
         </div>
-      </header>
-
-      <div class="tally-strip">
-        <div class="tally-cell">
-          <p class="tally-label">Income</p>
-          <p class="tally-amount credit" id="tally-income">Rs 0.00</p>
-        </div>
-        <div class="tally-cell">
-          <p class="tally-label">Expenses</p>
-          <p class="tally-amount debit" id="tally-expense">Rs 0.00</p>
-        </div>
-        <div class="tally-cell tally-balance">
-          <p class="tally-label">Balance</p>
-          <p class="tally-amount" id="tally-balance">Rs 0.00</p>
-        </div>
-      </div>
-
-      <div class="dash-grid">
-        <div class="panel">
-          <div class="panel-head"><h2>By category</h2></div>
-          <div id="category-breakdown" class="category-breakdown"><p class="empty-note">Nothing recorded yet this month.</p></div>
-        </div>
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Money lent out</h2>
-            <a href="#loans" class="panel-link">View all →</a>
-          </div>
-          <div id="loan-summary-box" class="loan-summary-box">
-            <div class="loan-sum-row"><span>Active loans</span><strong id="sum-active-loans">0</strong></div>
-            <div class="loan-sum-row"><span>Principal outstanding</span><strong id="sum-principal">Rs 0.00</strong></div>
-            <div class="loan-sum-row brass"><span>Interest accrued</span><strong id="sum-interest">Rs 0.00</strong></div>
-            <div class="loan-sum-row total"><span>Total owed to you</span><strong id="sum-total">Rs 0.00</strong></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head"><h2>Recent entries</h2></div>
-        <div id="recent-transactions" class="ledger-rows"><p class="empty-note">Nothing recorded yet this month.</p></div>
       </div>
     </section>
 
-    <!-- ---- Transactions ---- -->
-    <section id="view-transactions" class="view hidden">
+    <!-- ---- Entries ---- -->
+    <section id="view-transactions" class="view page hidden">
       <header class="view-header">
-        <div>
-          <p class="eyebrow">02 — Register</p>
-          <h1>Income &amp; Expenses</h1>
-        </div>
-        <button class="btn btn-primary" id="open-add-txn">+ New entry</button>
+        <h1>Entries</h1>
       </header>
 
       <div class="filter-row">
-        <input type="month" id="txn-month-filter" class="input-inline">
-        <div class="segmented" id="txn-type-filter">
+        <input type="month" id="txn-month-filter" aria-label="Month">
+        <div class="segmented" id="txn-type-filter" role="group" aria-label="Type">
           <button class="seg-btn active" data-type="">All</button>
           <button class="seg-btn" data-type="income">Income</button>
-          <button class="seg-btn" data-type="expense">Expense</button>
+          <button class="seg-btn" data-type="expense">Expenses</button>
         </div>
+        <input type="search" id="txn-search" placeholder="Search category or note" aria-label="Search entries">
       </div>
 
-      <div class="panel">
-        <div id="txn-list" class="ledger-rows"><p class="empty-note">No entries yet.</p></div>
-      </div>
+      <p id="txn-totals" class="txn-totals" aria-live="polite"></p>
+      <div id="txn-list"></div>
     </section>
 
     <!-- ---- Loans ---- -->
-    <section id="view-loans" class="view hidden">
+    <section id="view-loans" class="view page hidden">
       <header class="view-header">
-        <div>
-          <p class="eyebrow">03 — Promissory notes</p>
-          <h1>Money Lent Out</h1>
-        </div>
-        <button class="btn btn-primary" id="open-add-loan">+ New loan</button>
+        <h1>Lent out</h1>
+        <button class="btn btn-primary" id="open-add-loan">New loan</button>
       </header>
-
-      <div id="loans-list" class="loans-list"><p class="empty-note">No loans recorded yet.</p></div>
+      <div id="loans-list" class="loans-list"></div>
     </section>
 
     <!-- ---- Account ---- -->
-    <section id="view-account" class="view hidden">
+    <section id="view-account" class="view page hidden">
       <header class="view-header">
-        <div>
-          <p class="eyebrow">04 — Your ledger</p>
-          <h1>Account</h1>
-        </div>
-        <button class="btn btn-ghost-neutral" id="account-logout">Log out</button>
+        <h1>Account</h1>
+        <button class="btn btn-outline" id="account-logout">Log out</button>
       </header>
 
       <div id="must-change-banner" class="notice hidden">
         You are using a temporary password. Choose a new one to continue.
       </div>
 
-      <div class="panel">
-        <div class="panel-head"><h2>Signed in as <span id="account-username" class="mono">—</span></h2></div>
-        <form id="pw-form" class="stack-form">
-          <label for="pw-current" id="pw-current-label">Current password</label>
-          <input type="password" id="pw-current" autocomplete="current-password" required>
-          <label for="pw-new">New password <span class="hint-inline">(at least 8 characters)</span></label>
-          <input type="password" id="pw-new" autocomplete="new-password" minlength="8" required>
-          <label for="pw-confirm">Repeat new password</label>
-          <input type="password" id="pw-confirm" autocomplete="new-password" minlength="8" required>
-          <button type="submit" class="btn btn-primary">Change password</button>
-          <p id="pw-error" class="form-error hidden"></p>
-        </form>
-      </div>
+      <div class="columns account-columns">
+        <div class="block">
+          <h2>Change password</h2>
+          <p class="hint">Signed in as <strong id="account-username">—</strong></p>
+          <form id="pw-form" class="form">
+            <label for="pw-current" id="pw-current-label">Current password</label>
+            <input type="password" id="pw-current" autocomplete="current-password" required>
+            <label for="pw-new">New password (at least 8 characters)</label>
+            <input type="password" id="pw-new" autocomplete="new-password" minlength="8" required>
+            <label for="pw-confirm">Repeat new password</label>
+            <input type="password" id="pw-confirm" autocomplete="new-password" minlength="8" required>
+            <button type="submit" class="btn btn-primary">Change password</button>
+            <p id="pw-error" class="form-error hidden" role="alert"></p>
+          </form>
+        </div>
 
-      <div id="admin-panel" class="panel hidden">
-        <div class="panel-head"><h2>People who can use this ledger</h2></div>
-        <p class="field-hint" style="margin:0 0 14px;">Each person only ever sees their own entries and loans. You create the account and hand over the temporary password; they choose their own on first login.</p>
-        <form id="newuser-form" class="inline-form">
-          <input type="text" id="newuser-name" placeholder="New username (e.g. sara)" autocapitalize="none" spellcheck="false" required>
-          <button type="submit" class="btn btn-primary">Add person</button>
-        </form>
-        <p id="newuser-error" class="form-error hidden"></p>
-        <div id="users-list" class="users-list"></div>
+        <div id="admin-panel" class="block hidden">
+          <h2>People</h2>
+          <p class="hint">Each person only sees their own entries and loans. Add them here, hand over the temporary password, and they choose their own at first login.</p>
+          <form id="newuser-form" class="inline-form">
+            <input type="text" id="newuser-name" aria-label="New username" placeholder="New username" autocapitalize="none" spellcheck="false" required>
+            <button type="submit" class="btn btn-primary">Add person</button>
+          </form>
+          <p id="newuser-error" class="form-error hidden" role="alert"></p>
+          <div id="users-list"></div>
+        </div>
       </div>
     </section>
 
   </main>
 
-  <nav class="bottom-nav">
-    <button class="bnav-btn active" data-view="dashboard">
-      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M4 13h6V4H4v9zm0 7h6v-5H4v5zm10 0h6V11h-6v9zm0-16v5h6V4h-6z"/></svg>
-      <span>Dashboard</span>
+  <nav class="bottom-nav" aria-label="Main">
+    <button class="bnav-btn" data-view="dashboard">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Overview
     </button>
     <button class="bnav-btn" data-view="transactions">
-      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3 4h18v2H3V4zm0 7h18v2H3v-2zm0 7h12v2H3v-2z"/></svg>
-      <span>Entries</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Entries
+    </button>
+    <button class="bnav-add" data-add-txn aria-label="New entry">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>
     <button class="bnav-btn" data-view="loans">
-      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-      <span>Loans</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>Lent out
     </button>
     <button class="bnav-btn" data-view="account">
-      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg>
-      <span>Account</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>Account
     </button>
   </nav>
 </div>
 
 <!-- ===== Modal: add/edit transaction ===== -->
 <div id="txn-modal" class="modal-backdrop hidden">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="txn-modal-title">
     <div class="modal-head">
       <h2 id="txn-modal-title">New entry</h2>
-      <button class="icon-btn modal-close" data-close>&times;</button>
+      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <form id="txn-form">
+    <form id="txn-form" class="form">
       <input type="hidden" id="txn-id">
-      <div class="segmented full" id="txn-form-type">
+      <div class="segmented full" id="txn-form-type" role="group" aria-label="Type">
         <button type="button" class="seg-btn active" data-type="expense">Expense</button>
         <button type="button" class="seg-btn" data-type="income">Income</button>
       </div>
-      <label for="txn-amount">Amount</label>
-      <input type="number" id="txn-amount" step="0.01" min="0.01" required placeholder="0.00">
-
-      <label for="txn-category">Category</label>
-      <select id="txn-category" required></select>
-
-      <label for="txn-date">Date</label>
-      <input type="date" id="txn-date" required>
-
+      <label for="txn-amount">Amount (Rs)</label>
+      <input type="number" id="txn-amount" class="input-amount" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00">
+      <div class="field-pair">
+        <div>
+          <label for="txn-category">Category</label>
+          <select id="txn-category" required></select>
+        </div>
+        <div>
+          <label for="txn-date">Date</label>
+          <input type="date" id="txn-date" required>
+        </div>
+      </div>
       <label for="txn-note">Note (optional)</label>
       <input type="text" id="txn-note" placeholder="What was this for?">
-
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="txn-delete-btn" hidden>Delete</button>
-        <button type="submit" class="btn btn-primary btn-block">Save entry</button>
+        <button type="button" class="btn btn-danger" id="txn-delete-btn" hidden>Delete</button>
+        <button type="submit" class="btn btn-primary">Save entry</button>
       </div>
-      <p id="txn-form-error" class="form-error hidden"></p>
+      <p id="txn-form-error" class="form-error hidden" role="alert"></p>
     </form>
   </div>
 </div>
 
 <!-- ===== Modal: add loan ===== -->
 <div id="loan-modal" class="modal-backdrop hidden">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="loan-modal-title">
     <div class="modal-head">
-      <h2>New loan</h2>
-      <button class="icon-btn modal-close" data-close>&times;</button>
+      <h2 id="loan-modal-title">New loan</h2>
+      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <form id="loan-form">
+    <form id="loan-form" class="form">
       <label for="loan-borrower">Borrower's name</label>
       <input type="text" id="loan-borrower" required placeholder="Who did you lend to?">
-
-      <label for="loan-principal">Principal amount</label>
-      <input type="number" id="loan-principal" step="0.01" min="0.01" required placeholder="0.00">
-
-      <label for="loan-rate">Annual interest rate (%)</label>
-      <input type="number" id="loan-rate" step="0.01" min="0" value="0" placeholder="e.g. 12">
-      <p class="field-hint">Simple interest: principal × rate × time. Leave 0 for an interest-free loan.</p>
-
-      <label for="loan-date">Date lent</label>
-      <input type="date" id="loan-date" required>
-
+      <label for="loan-principal">Principal (Rs)</label>
+      <input type="number" id="loan-principal" class="input-amount" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00">
+      <div class="field-pair">
+        <div>
+          <label for="loan-rate">Interest per year (%)</label>
+          <input type="number" id="loan-rate" inputmode="decimal" step="0.01" min="0" value="0">
+        </div>
+        <div>
+          <label for="loan-date">Date lent</label>
+          <input type="date" id="loan-date" required>
+        </div>
+      </div>
+      <p class="hint">Simple interest: principal × rate × time. Leave 0 for an interest-free loan.</p>
       <label for="loan-notes">Notes (optional)</label>
       <input type="text" id="loan-notes" placeholder="Reason, agreement terms, etc.">
-
       <div class="modal-actions">
-        <button type="submit" class="btn btn-primary btn-block">Record loan</button>
+        <button type="submit" class="btn btn-primary">Record loan</button>
       </div>
-      <p id="loan-form-error" class="form-error hidden"></p>
+      <p id="loan-form-error" class="form-error hidden" role="alert"></p>
     </form>
   </div>
 </div>
 
 <!-- ===== Modal: loan detail / repayment ===== -->
 <div id="loan-detail-modal" class="modal-backdrop hidden">
-  <div class="modal modal-wide">
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="loan-detail-title">
     <div class="modal-head">
       <h2 id="loan-detail-title">Loan</h2>
-      <button class="icon-btn modal-close" data-close>&times;</button>
+      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div id="loan-detail-body"></div>
   </div>
@@ -286,21 +291,21 @@
 
 <!-- ===== Modal: temporary password reveal ===== -->
 <div id="temp-modal" class="modal-backdrop hidden">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="temp-title">
     <div class="modal-head">
       <h2 id="temp-title">Temporary password</h2>
-      <button class="icon-btn modal-close" data-close>&times;</button>
+      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <p class="field-hint" style="margin:0 0 12px;">Give this to <strong id="temp-user"></strong> now. It is shown only once and they must change it when they first log in.</p>
+    <p class="hint">Give this to <strong id="temp-user"></strong> now. It is shown only once and they must change it when they first log in.</p>
     <div class="temp-box"><code id="temp-pw"></code></div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-primary btn-block" id="temp-copy">Copy password</button>
+      <button type="button" class="btn btn-primary" id="temp-copy">Copy password</button>
     </div>
   </div>
 </div>
 
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/app.js"></script>
+<script src="/js/app.js?v=3"></script>
 </body>
 </html>

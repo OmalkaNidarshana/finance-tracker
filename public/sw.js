@@ -1,5 +1,5 @@
-const CACHE = 'ledger-v2'; // bump this whenever the frontend changes so phones drop the old copy
-const SHELL = ['/', '/css/style.css', '/js/app.js', '/manifest.json'];
+const CACHE = 'ledger-v3'; // bump this whenever the frontend changes so phones drop the old copy
+const SHELL = ['/', '/css/style.css?v=3', '/js/app.js?v=3', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));

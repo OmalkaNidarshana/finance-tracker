@@ -5,15 +5,23 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
   const CURRENCY = 'Rs';
-  const fmt = (n) => `${CURRENCY} ${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const fmt = (n) => {
+    const v = Number(n || 0);
+    return `${v < 0 ? '−' : ''}${CURRENCY} ${Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  };
+  // Local calendar date (toISOString would give yesterday's date early in the morning in Sri Lanka/India)
+  const todayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
 
   let state = {
     view: 'dashboard',
-    month: new Date().toISOString().slice(0, 7),
+    month: todayStr().slice(0, 7),
     me: null,
     categories: [],
-    txnFilter: { type: '' }
+    txnFilter: { type: '' },
+    txnRows: []
   };
 
   // ---------------- API helper ----------------
@@ -57,6 +65,7 @@
   }
 
   function showLogin() {
+    closeModals();
     state.me = null;
     $('#app').classList.remove('locked');
     $('#login-screen').classList.remove('hidden');
@@ -103,7 +112,6 @@
     try { await api('/api/logout', { method: 'POST' }); } catch (e) { /* already signed out */ }
     showLogin();
   }
-  $('#logout-btn').addEventListener('click', logout);
   $('#account-logout').addEventListener('click', logout);
 
   // ---------------- Navigation ----------------
@@ -111,14 +119,18 @@
     state.view = view;
     $$('.view').forEach(v => v.classList.add('hidden'));
     $(`#view-${view}`).classList.remove('hidden');
-    $$('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-    $$('.bnav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    $$('.nav-tab, .bnav-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.view === view);
+      if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    window.scrollTo(0, 0);
     if (view === 'dashboard') loadDashboard();
     if (view === 'transactions') loadTransactions();
     if (view === 'loans') loadLoans();
     if (view === 'account') loadAccount();
   }
   $$('.nav-tab, .bnav-btn').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
+  $$('[data-go]').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.go)));
 
   // ---------------- Categories ----------------
   async function loadCategories() {
@@ -141,61 +153,152 @@
   }
 
   async function loadDashboard() {
-    $('#dash-month-label').textContent = monthLabel(state.month);
-    $('#month-current').textContent = monthLabel(state.month).split(' ')[0];
+    const month = state.month;
+    $('#dash-month-label').textContent = monthLabel(month);
 
-    const [summary, loanSummary, recent] = await Promise.all([
-      api(`/api/summary?month=${state.month}`),
+    const [summary, loanSummary, rows] = await Promise.all([
+      api(`/api/summary?month=${month}`),
       api('/api/loans/summary'),
-      api(`/api/transactions?month=${state.month}`)
+      api(`/api/transactions?month=${month}`)
     ]);
+    if (month !== state.month) return; // the user has already moved to another month
 
+    const balance = fmt(summary.balance);
+    $('#balance-label').textContent = summary.balance < 0 ? 'Overspent by' : 'Left over';
+    $('#tally-balance').textContent = balance.replace('−', '');
+    $('#tally-balance').style.setProperty('--chars', balance.replace('−', '').length);
     $('#tally-income').textContent = fmt(summary.income);
     $('#tally-expense').textContent = fmt(summary.expense);
-    const balEl = $('#tally-balance');
-    balEl.textContent = fmt(summary.balance);
-    balEl.classList.toggle('credit', summary.balance >= 0);
-    balEl.classList.toggle('debit', summary.balance < 0);
 
-    $('#sum-active-loans').textContent = loanSummary.activeLoans;
+    const n = loanSummary.activeLoans;
+    $('#sum-active-loans').textContent = `${n} active ${n === 1 ? 'loan' : 'loans'}`;
     $('#sum-principal').textContent = fmt(loanSummary.totalPrincipal);
     $('#sum-interest').textContent = fmt(loanSummary.totalInterest);
     $('#sum-total').textContent = fmt(loanSummary.totalOutstanding);
+    $('#split-principal').style.flex = `${loanSummary.totalPrincipal} 0 0`;
+    $('#split-interest').style.flex = `${loanSummary.totalInterest} 0 0`;
 
-    renderCategoryBreakdown(summary.byCategory);
-    renderTransactionRows($('#recent-transactions'), recent.slice(0, 8));
+    const income = summary.byCategory.filter(r => r.type === 'income');
+    renderBreakdown($('#category-breakdown'), summary.byCategory.filter(r => r.type === 'expense'), 'No spending recorded this month.');
+    renderBreakdown($('#income-breakdown'), income, '');
+    $('#income-block').classList.toggle('hidden', !income.length);
+
+    renderEntries($('#recent-transactions'), rows.slice(0, 10), true);
+    flow = buildFlow(month, rows);
+    drawFlow();
   }
 
-  function renderCategoryBreakdown(rows) {
-    const box = $('#category-breakdown');
-    if (!rows.length) { box.innerHTML = '<p class="empty-note">Nothing recorded yet this month.</p>'; return; }
+  function renderBreakdown(box, rows, emptyText) {
+    if (!rows.length) { box.innerHTML = `<p class="empty">${emptyText}</p>`; return; }
     const max = Math.max(...rows.map(r => r.total));
-    box.innerHTML = rows.slice(0, 6).map(r => `
+    const sum = rows.reduce((s, r) => s + r.total, 0);
+    box.innerHTML = rows.map(r => `
       <div class="cat-row">
-        <div class="cat-row-top">
-          <span class="cat-name">${escapeHtml(r.category)}</span>
-          <span class="mono">${fmt(r.total)}</span>
+        <div class="cat-top">
+          <span>${escapeHtml(r.category)}</span>
+          <span>${fmt(r.total)}<small>${Math.round((r.total / sum) * 100)}%</small></span>
         </div>
-        <div class="cat-bar-track"><div class="cat-bar-fill ${r.type}" style="width:${Math.max(4, (r.total / max) * 100)}%"></div></div>
+        <div class="cat-bar ${r.type}" style="width:${(r.total / max) * 100}%"></div>
       </div>
     `).join('');
   }
 
-  function renderTransactionRows(container, rows) {
-    if (!rows.length) { container.innerHTML = '<p class="empty-note">Nothing recorded yet.</p>'; return; }
-    container.innerHTML = rows.map(t => `
-      <div class="ledger-row" data-id="${t.id}">
-        <span class="row-date">${formatDate(t.txn_date)}</span>
-        <span class="row-main">
-          <span class="row-category">${escapeHtml(t.category)}</span>
-          ${t.note ? `<div class="row-note">${escapeHtml(t.note)}</div>` : ''}
-        </span>
-        <span class="row-amount ${t.type === 'income' ? 'credit' : 'debit'}">${fmt(t.amount)}</span>
-      </div>
-    `).join('');
-    $$('.ledger-row', container).forEach(row => {
-      row.addEventListener('click', () => openTxnModal(rows.find(r => r.id == row.dataset.id)));
+  // ---------------- Running total chart ----------------
+  let flow = null;
+
+  // Cumulative money in/out for each day, up to today (or the last entry) in the current month.
+  function buildFlow(month, rows) {
+    const [y, m] = month.split('-').map(Number);
+    const days = new Date(y, m, 0).getDate();
+    const lastEntry = rows.reduce((d, r) => Math.max(d, Number(r.txn_date.slice(8, 10))), 0);
+    const today = todayStr();
+    let end = days;
+    if (month === today.slice(0, 7)) end = Math.max(Number(today.slice(8)), lastEntry);
+    else if (month > today.slice(0, 7)) end = lastEntry;
+    const points = [{ day: 0, in: 0, out: 0 }];
+    for (let day = 1; day <= end; day++) {
+      const p = { ...points[day - 1], day };
+      rows.forEach(r => { if (Number(r.txn_date.slice(8, 10)) === day) p[r.type === 'income' ? 'in' : 'out'] += r.amount; });
+      points.push(p);
+    }
+    return { month, days, points, empty: !rows.length };
+  }
+
+  function niceMax(v) {
+    const pow = 10 ** Math.floor(Math.log10(v));
+    return [1, 2, 3, 4, 5, 6, 8, 10].find(s => s * pow >= v) * pow;
+  }
+  const compact = (v) => v >= 1e7 ? `${+(v / 1e7).toFixed(2)}Cr` : v >= 1e5 ? `${+(v / 1e5).toFixed(2)}L` : v >= 1e3 ? `${+(v / 1e3).toFixed(2)}k` : String(+v.toFixed(2));
+
+  function drawFlow() {
+    const box = $('#flow-chart');
+    if (!flow) return;
+    if (flow.empty) { box.innerHTML = '<p class="empty">Add an entry and this month\'s running total appears here.</p>'; return; }
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return;
+    const L = 46, R = 10, T = 12, B = 30;
+    const pts = flow.points, last = pts[pts.length - 1];
+    const top = niceMax(Math.max(last.in, last.out));
+    const lead = Number(String(top / 10 ** Math.floor(Math.log10(top))).slice(0, 1));
+    const parts = { 3: 3, 5: 5, 6: 3 }[lead] || 4; // keeps the axis labels on round numbers
+    const ticks = Array.from({ length: parts + 1 }, (_, i) => i / parts);
+    const x = (d) => L + (d / flow.days) * (W - L - R);
+    const y = (v) => H - B - (v / top) * (H - T - B);
+    const steps = (k) => pts.map((p, i) => i ? `H${x(p.day)}V${y(p[k])}` : `M${x(0)} ${y(0)}`).join('');
+    const mon = monthLabel(flow.month).slice(0, 3);
+    box.innerHTML = `
+      <svg tabindex="0" role="img" aria-label="Running total by day. Money in reaches ${fmt(last.in)}, money out reaches ${fmt(last.out)}. Use the left and right arrow keys to read each day.">
+        ${ticks.map(f => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(top * f)}" y2="${y(top * f)}"/><text x="${L - 8}" y="${y(top * f) + 4}" text-anchor="end">${compact(top * f)}</text>`).join('')}
+        ${[1, 8, 15, 22, 29].filter(d => d <= flow.days).map(d => `<text x="${x(d)}" y="${H - 8}" text-anchor="${d === 29 ? 'end' : 'middle'}">${d === 1 ? `${mon} 1` : d}</text>`).join('')}
+        <path class="line in" d="${steps('in')}"/><path class="line out" d="${steps('out')}"/>
+        <g class="hover" visibility="hidden"><line class="cross" y1="${T}" y2="${H - B}"/><circle class="dot in" r="5"/><circle class="dot out" r="5"/></g>
+      </svg>
+      <div class="chart-tip hidden"></div>`;
+
+    const svg = $('svg', box), g = $('.hover', box), tip = $('.chart-tip', box);
+    let day = last.day;
+    const show = (d) => {
+      day = Math.min(last.day, Math.max(1, d));
+      const p = pts[day], px = x(day);
+      g.setAttribute('visibility', 'visible');
+      $('.cross', g).setAttribute('x1', px); $('.cross', g).setAttribute('x2', px);
+      ['in', 'out'].forEach(k => { const c = $(`.dot.${k}`, g); c.setAttribute('cx', px); c.setAttribute('cy', y(p[k])); });
+      tip.innerHTML = `${mon} ${day}<br><span class="key in"></span><strong>${fmt(p.in)}</strong> in<br><span class="key out"></span><strong>${fmt(p.out)}</strong> out`;
+      tip.classList.remove('hidden');
+      const w = tip.offsetWidth;
+      tip.style.left = `${Math.max(0, px + 14 + w > W ? px - 14 - w : px + 14)}px`;
+    };
+    const hide = () => { g.setAttribute('visibility', 'hidden'); tip.classList.add('hidden'); };
+    const fromPointer = (e) => show(Math.round(((e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R)) * flow.days));
+    svg.addEventListener('pointermove', fromPointer);
+    svg.addEventListener('pointerdown', fromPointer);
+    svg.addEventListener('pointerleave', hide);
+    svg.addEventListener('focus', () => { if (svg.matches(':focus-visible')) show(day); });
+    svg.addEventListener('blur', hide);
+    svg.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      show(day + (e.key === 'ArrowRight' ? 1 : -1));
     });
+  }
+  const flowResize = new ResizeObserver(drawFlow);
+  flowResize.observe($('#flow-chart'));
+
+  // ---------------- Entry rows ----------------
+  function entryRow(t, showDate) {
+    const sub = [showDate ? formatDate(t.txn_date) : '', t.note ? escapeHtml(t.note) : ''].filter(Boolean).join(' · ');
+    return `
+      <button class="entry" data-id="${t.id}">
+        <span><span class="entry-title">${escapeHtml(t.category)}</span>${sub ? `<span class="entry-sub">${sub}</span>` : ''}</span>
+        <span class="entry-amount ${t.type}">${fmt(t.amount)}</span>
+      </button>`;
+  }
+  function bindEntries(container, rows) {
+    $$('.entry', container).forEach(el => el.addEventListener('click', () => openTxnModal(rows.find(r => r.id == el.dataset.id))));
+  }
+  function renderEntries(container, rows, showDate) {
+    container.innerHTML = rows.length ? rows.map(t => entryRow(t, showDate)).join('') : '<p class="empty">Nothing recorded this month.</p>';
+    bindEntries(container, rows);
   }
 
   $('#month-prev').addEventListener('click', () => { state.month = shiftMonth(state.month, -1); loadDashboard(); });
@@ -213,9 +316,35 @@
     const params = new URLSearchParams();
     if (monthInput.value) params.set('month', monthInput.value);
     if (state.txnFilter.type) params.set('type', state.txnFilter.type);
-    const rows = await api(`/api/transactions?${params.toString()}`);
-    renderTransactionRows($('#txn-list'), rows);
+    state.txnRows = await api(`/api/transactions?${params.toString()}`);
+    renderTxnList();
   }
+
+  function renderTxnList() {
+    const q = $('#txn-search').value.trim().toLowerCase();
+    const rows = state.txnRows.filter(t => !q || `${t.category} ${t.note || ''}`.toLowerCase().includes(q));
+    const box = $('#txn-list'), totals = $('#txn-totals');
+    if (!rows.length) {
+      totals.innerHTML = '';
+      box.innerHTML = `<p class="empty">${state.txnRows.length ? 'No entries match your search.' : 'No entries here yet. Use New entry to add one.'}</p>`;
+      return;
+    }
+    const sum = (type) => rows.filter(t => t.type === type).reduce((s, t) => s + t.amount, 0);
+    totals.innerHTML = `
+      <span>${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}</span>
+      ${state.txnFilter.type !== 'expense' ? `<span>In <strong>${fmt(sum('income'))}</strong></span>` : ''}
+      ${state.txnFilter.type !== 'income' ? `<span>Out <strong>${fmt(sum('expense'))}</strong></span>` : ''}`;
+
+    const days = new Map();
+    rows.forEach(t => days.set(t.txn_date, [...(days.get(t.txn_date) || []), t]));
+    box.innerHTML = [...days].map(([date, list]) => {
+      const weekday = new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' });
+      return `<div class="day"><h2>${formatDate(date)}<span>${weekday}</span></h2><div>${list.map(t => entryRow(t, false)).join('')}</div></div>`;
+    }).join('');
+    bindEntries(box, rows);
+  }
+  $('#txn-search').addEventListener('input', renderTxnList);
+
   $('#txn-month-filter').addEventListener('change', loadTransactions);
   $('#txn-type-filter').addEventListener('click', (e) => {
     const btn = e.target.closest('.seg-btn');
@@ -249,7 +378,7 @@
       populateCategorySelect(currentTxnType);
       $('#txn-delete-btn').hidden = true;
     }
-    $('#txn-modal').classList.remove('hidden');
+    openModal('#txn-modal', '#txn-amount');
   }
   function setTxnTypeUI(type) {
     currentTxnType = type;
@@ -261,7 +390,13 @@
     if (!btn) return;
     setTxnTypeUI(btn.dataset.type);
   });
-  $('#open-add-txn').addEventListener('click', () => openTxnModal(null));
+  $$('[data-add-txn]').forEach(btn => btn.addEventListener('click', () => openTxnModal(null)));
+
+  // Entries can be added from any page, so only reload the lists that show them.
+  function refreshEntries() {
+    if (state.view === 'dashboard') loadDashboard();
+    if (state.view === 'transactions') loadTransactions();
+  }
 
   $('#txn-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -278,7 +413,7 @@
       else await api('/api/transactions', { method: 'POST', body: payload });
       closeModals();
       toast('Entry saved');
-      if (state.view === 'dashboard') loadDashboard(); else loadTransactions();
+      refreshEntries();
     } catch (err) {
       $('#txn-form-error').textContent = err.message;
       $('#txn-form-error').classList.remove('hidden');
@@ -291,30 +426,27 @@
     await api(`/api/transactions/${id}`, { method: 'DELETE' });
     closeModals();
     toast('Entry deleted');
-    if (state.view === 'dashboard') loadDashboard(); else loadTransactions();
+    refreshEntries();
   });
 
   // ---------------- Loans view ----------------
   async function loadLoans() {
     const loans = await api('/api/loans');
     const box = $('#loans-list');
-    if (!loans.length) { box.innerHTML = '<p class="empty-note">No loans recorded yet.</p>'; return; }
-    box.innerHTML = loans.map(l => `
-      <div class="loan-card ${l.status === 'closed' ? 'closed' : ''}" data-id="${l.id}">
-        <div class="loan-card-top">
-          <div>
-            <p class="loan-borrower">${escapeHtml(l.borrower)}</p>
-            <p class="loan-meta">Lent ${formatDate(l.start_date)} · ${l.annual_rate}% p.a. simple interest</p>
-          </div>
-          <span class="loan-status-pill ${l.status === 'closed' ? 'closed' : ''}">${l.status === 'closed' ? 'Settled' : 'Active'}</span>
-        </div>
-        <div class="loan-figures">
-          <div><p class="loan-figure-label">Principal left</p><p class="loan-figure-value">${fmt(l.calc.outstandingPrincipal)}</p></div>
-          <div><p class="loan-figure-label">Interest accrued</p><p class="loan-figure-value brass">${fmt(l.calc.accruedInterest)}</p></div>
-          <div><p class="loan-figure-label">Total owed</p><p class="loan-figure-value total">${fmt(l.calc.totalOutstanding)}</p></div>
-        </div>
-      </div>
-    `).join('');
+    if (!loans.length) { box.innerHTML = '<p class="empty">No loans yet. Use New loan to record money you lend.</p>'; return; }
+    box.innerHTML = loans.map(l => {
+      const closed = l.status === 'closed';
+      const paid = Math.min(100, Math.round((l.calc.totalPrincipalPaid / l.principal) * 100));
+      return `
+      <button class="loan-card ${closed ? 'closed' : ''}" data-id="${l.id}">
+        <span class="loan-top"><span>${escapeHtml(l.borrower)}</span>${closed ? '<span class="pill">Settled</span>' : ''}</span>
+        <span class="loan-meta">Lent ${formatDate(l.start_date)}, ${l.annual_rate ? `${l.annual_rate}% a year` : 'interest-free'}</span>
+        <span class="loan-owed">${fmt(closed ? l.principal : l.calc.totalOutstanding)}</span>
+        <span class="loan-meta">${closed ? 'lent and fully repaid' : l.calc.accruedInterest ? `owed today, including ${fmt(l.calc.accruedInterest)} interest` : 'owed today'}</span>
+        <span class="progress"><i style="width:${closed ? 100 : paid}%"></i></span>
+        <span class="loan-meta">${closed ? 100 : paid}% of ${fmt(l.principal)} principal repaid</span>
+      </button>`;
+    }).join('');
     $$('.loan-card', box).forEach(card => {
       card.addEventListener('click', () => openLoanDetail(loans.find(l => l.id == card.dataset.id)));
     });
@@ -324,7 +456,7 @@
     $('#loan-form').reset();
     $('#loan-date').value = todayStr();
     $('#loan-form-error').classList.add('hidden');
-    $('#loan-modal').classList.remove('hidden');
+    openModal('#loan-modal', '#loan-borrower');
   });
 
   $('#loan-form').addEventListener('submit', async (e) => {
@@ -352,30 +484,29 @@
     const c = loan.calc;
     const body = $('#loan-detail-body');
     body.innerHTML = `
-      <div class="loan-detail-stats">
-        <div class="stat-box"><p class="stat-label">Principal (original)</p><p class="stat-value">${fmt(loan.principal)}</p></div>
-        <div class="stat-box"><p class="stat-label">Rate</p><p class="stat-value">${loan.annual_rate}% p.a.</p></div>
-        <div class="stat-box"><p class="stat-label">Principal left</p><p class="stat-value">${fmt(c.outstandingPrincipal)}</p></div>
-        <div class="stat-box"><p class="stat-label">Interest accrued</p><p class="stat-value">${fmt(c.accruedInterest)}</p></div>
-        <div class="stat-box"><p class="stat-label">Days active</p><p class="stat-value">${c.daysActive}</p></div>
-        <div class="stat-box"><p class="stat-label">Total owed today</p><p class="stat-value">${fmt(c.totalOutstanding)}</p></div>
-      </div>
-      ${loan.notes ? `<p class="field-hint" style="margin-bottom:16px;">${escapeHtml(loan.notes)}</p>` : ''}
+      <div class="detail-owed">Owed today<strong>${fmt(c.totalOutstanding)}</strong></div>
+      <dl class="stats">
+        <div><dt>Principal left</dt><dd>${fmt(c.outstandingPrincipal)}</dd></div>
+        <div><dt>Interest accrued</dt><dd>${fmt(c.accruedInterest)}</dd></div>
+        <div><dt>Originally lent</dt><dd>${fmt(loan.principal)}</dd></div>
+        <div><dt>Interest rate</dt><dd>${loan.annual_rate}% a year</dd></div>
+        <div><dt>Date lent</dt><dd>${formatDate(loan.start_date)}</dd></div>
+        <div><dt>Days since</dt><dd>${c.daysActive}</dd></div>
+      </dl>
+      ${loan.notes ? `<p class="hint detail-note">${escapeHtml(loan.notes)}</p>` : ''}
       ${loan.status === 'active' ? `
-      <form id="repay-form" class="repay-form">
-        <div class="field"><label>Amount received</label><input type="number" step="0.01" min="0.01" id="repay-amount" required></div>
-        <div class="field"><label>Date</label><input type="date" id="repay-date" value="${todayStr()}" required></div>
+      <h3>Log a payment</h3>
+      <form id="repay-form" class="form repay-form">
+        <div class="field-pair">
+          <div><label for="repay-amount">Amount (Rs)</label><input type="number" inputmode="decimal" step="0.01" min="0.01" id="repay-amount" required></div>
+          <div><label for="repay-date">Date</label><input type="date" id="repay-date" value="${todayStr()}" required></div>
+        </div>
         <button type="submit" class="btn btn-primary">Log payment</button>
-      </form>` : '<p class="empty-note">This loan has been fully settled.</p>'}
-      <p class="repay-history-title">Repayment history</p>
-      <div id="repay-history">
-        ${loan.repayments.length ? loan.repayments.map(r => `
-          <div class="repay-row">
-            <span class="r-date">${formatDate(r.repay_date)}</span>
-            <span class="mono">${fmt(r.amount)}</span>
-          </div>
-        `).join('') : '<p class="empty-note">No repayments logged yet.</p>'}
-      </div>
+      </form>` : ''}
+      <h3>Payments received</h3>
+      ${loan.repayments.length ? loan.repayments.map(r => `
+        <div class="repay-row"><span>${formatDate(r.repay_date)}</span><span>${fmt(r.amount)}</span></div>
+      `).join('') : '<p class="empty">None yet.</p>'}
     `;
     const repayForm = $('#repay-form');
     if (repayForm) {
@@ -392,7 +523,7 @@
         } catch (err) { toast(err.message); }
       });
     }
-    $('#loan-detail-modal').classList.remove('hidden');
+    openModal('#loan-detail-modal', '[data-close]');
   }
 
   // ---------------- Account & people ----------------
@@ -433,16 +564,16 @@
     box.innerHTML = users.map(u => {
       const isMe = state.me && u.username.toLowerCase() === state.me.username.toLowerCase();
       const tags = [
-        u.is_admin ? '<span class="tag">Admin</span>' : '',
-        u.disabled ? '<span class="tag tag-off">Disabled</span>' : '',
-        u.must_change_password ? '<span class="tag tag-wait">Temp password</span>' : ''
+        u.is_admin ? '<span class="pill">Admin</span>' : '',
+        u.disabled ? '<span class="pill">Disabled</span>' : '',
+        u.must_change_password ? '<span class="pill">Temp password</span>' : ''
       ].join('');
-      const actions = isMe ? '<span class="field-hint">That\'s you</span>' : `
+      const actions = isMe ? '<span class="hint">That\'s you</span>' : `
         <button class="btn-link" data-act="reset" data-id="${u.id}" data-name="${escapeHtml(u.username)}">Reset password</button>
         <button class="btn-link ${u.disabled ? '' : 'danger'}" data-act="${u.disabled ? 'enable' : 'disable'}" data-id="${u.id}" data-name="${escapeHtml(u.username)}">${u.disabled ? 'Enable' : 'Disable'}</button>`;
       return `
       <div class="user-row ${u.disabled ? 'is-disabled' : ''}">
-        <div class="user-main">
+        <div>
           <span class="user-name">${escapeHtml(u.username)}</span> ${tags}
           <div class="user-meta">${u.entries} entries · ${u.loans} loans</div>
         </div>
@@ -455,7 +586,7 @@
     $('#temp-title').textContent = title;
     $('#temp-user').textContent = username;
     $('#temp-pw').textContent = pw;
-    $('#temp-modal').classList.remove('hidden');
+    openModal('#temp-modal', '#temp-copy');
   }
 
   $('#newuser-form').addEventListener('submit', async (e) => {
@@ -498,8 +629,18 @@
   });
 
   // ---------------- Modal helpers ----------------
+  let returnFocus = null;
+  function openModal(sel, focusSel) {
+    returnFocus = document.activeElement;
+    document.body.style.overflow = 'hidden';
+    $(sel).classList.remove('hidden');
+    $(focusSel, $(sel)).focus();
+  }
   function closeModals() {
+    if (!$('.modal-backdrop:not(.hidden)')) return;
     $$('.modal-backdrop').forEach(m => m.classList.add('hidden'));
+    document.body.style.overflow = '';
+    if (returnFocus && returnFocus.isConnected) returnFocus.focus();
   }
   $$('.modal-backdrop').forEach(backdrop => {
     backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModals(); });
