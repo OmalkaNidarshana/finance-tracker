@@ -3,33 +3,48 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ledger — Personal Finance Tracker</title>
-<meta name="description" content="Track monthly income, expenses, and interest on money lent out.">
+<title>Anovex Finance</title>
+<meta name="description" content="Anovex Finance: track monthly income, expenses and interest on money you lend. Your Money. Your Story.">
+<meta name="application-name" content="Anovex Finance">
+<meta name="apple-mobile-web-app-title" content="Anovex Fin">
+<meta name="author" content="Anovex Technologies">
+<link rel="canonical" href="https://anovexfinance.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Anovex Finance">
+<meta property="og:title" content="Anovex Finance">
+<meta property="og:description" content="Your Money. Your Story.">
+<meta property="og:url" content="https://anovexfinance.com/">
+<meta property="og:image" content="https://anovexfinance.com/brand/social-card.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#131313" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#12263D" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.json">
-<link rel="icon" href="/icons/icon-192.png">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap" rel="stylesheet">
 <!-- When the frontend changes, bump ?v= here and in sw.js together -->
-<link rel="stylesheet" href="/css/style.css?v=3">
+<link rel="stylesheet" href="/css/brand.css?v=4">
+<link rel="stylesheet" href="/css/style.css?v=4">
 </head>
 <body>
 
 <!-- ===== Login screen ===== -->
 <div id="login-screen" class="login hidden">
-  <div class="login-field" aria-hidden="true">
-    <svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice">
-      <rect x="40" y="70" width="320" height="110"/>
-      <rect x="40" y="220" width="190" height="110"/>
-    </svg>
+  <div class="login-field">
+    <img src="/brand/symbol-dark.png" width="468" height="364" alt="">
+    <p data-brand="tagline">Your Money. Your Story.</p>
   </div>
   <div class="login-side">
     <form id="login-form" class="form">
-      <h1>Ledger</h1>
+      <picture class="logo">
+        <source srcset="/brand/logo-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="/brand/logo.png" width="840" height="146" alt="Anovex Finance">
+      </picture>
+      <h1>Log in</h1>
       <p class="hint">Income, expenses and money lent, in one place.</p>
       <label for="login-username">Username</label>
       <input type="text" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
@@ -38,6 +53,7 @@
       <button type="submit" class="btn btn-primary btn-block">Log in</button>
       <p id="login-error" class="form-error hidden" role="alert"></p>
     </form>
+    <footer class="footer">&copy; <span data-year></span> <span data-brand="company">Anovex Technologies</span>. All rights reserved.</footer>
   </div>
 </div>
 
@@ -45,10 +61,13 @@
 <div id="app" class="app hidden">
 
   <header class="topbar">
-    <span class="brand">
-      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="7" fill="#ffd91a"/><path d="M7 8h16v5H7zM7 17h10v5H7z" fill="#111"/></svg>
-      Ledger
-    </span>
+    <!-- Full logo; the symbol alone takes over where the bar is tight -->
+    <picture class="logo">
+      <source srcset="/brand/symbol-dark.png" media="(min-width: 861px) and (max-width: 980px) and (prefers-color-scheme: dark)" width="468" height="364">
+      <source srcset="/brand/symbol.png" media="(min-width: 861px) and (max-width: 980px)" width="468" height="364">
+      <source srcset="/brand/logo-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="/brand/logo.png" width="840" height="146" alt="Anovex Finance">
+    </picture>
     <nav class="topnav" aria-label="Main">
       <button class="nav-tab" data-view="dashboard">Overview</button>
       <button class="nav-tab" data-view="transactions">Entries</button>
@@ -190,6 +209,8 @@
 
   </main>
 
+  <footer class="footer">&copy; <span data-year></span> <span data-brand="company">Anovex Technologies</span>. All rights reserved.</footer>
+
   <nav class="bottom-nav" aria-label="Main">
     <button class="bnav-btn" data-view="dashboard">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Overview
@@ -306,6 +327,7 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/app.js?v=3"></script>
+<script src="/js/brand.js?v=4"></script>
+<script src="/js/app.js?v=4"></script>
 </body>
 </html>

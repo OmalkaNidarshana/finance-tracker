@@ -1,7 +1,7 @@
 {
-  "name": "ledger-finance-tracker",
+  "name": "anovex-finance",
   "version": "1.0.0",
-  "description": "Simple self-hosted monthly income/expense tracker with money-lending interest calculator",
+  "description": "Anovex Finance: simple self-hosted monthly income/expense tracker with money-lending interest calculator",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

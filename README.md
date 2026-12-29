@@ -1,4 +1,6 @@
-# Ledger — Personal Finance Tracker
+# Anovex Finance
+
+*Your Money. Your Story.* A product of Anovex Technologies (anovexfinance.com).
 
 A simple, self-hosted app for tracking monthly income and expenses, and
 calculating simple interest on money you've lent out. Installable as a PWA
@@ -61,7 +63,10 @@ finance-tracker/
 │   └── set-password.js  Generates the login password hash
 ├── public/               Static frontend (served directly, no build)
 │   ├── index.html
-│   ├── css/style.css
+│   ├── css/brand.css     Colour scheme (light and dark)
+│   ├── css/style.css     Layout and components
+│   ├── brand/            Logo and symbol, light and dark versions
+│   ├── js/brand.js       App name, company, domain, tagline
 │   ├── js/app.js
 │   ├── manifest.json
 │   ├── sw.js

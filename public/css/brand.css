@@ -1,0 +1,55 @@
+/* Anovex Finance colour scheme: every colour in the app is defined here.
+   Names, domain and tagline live in /js/brand.js. */
+:root {
+  color-scheme: light dark;
+
+  /* Brand */
+  --navy: #142B45;
+  --teal: #14A58B;
+
+  /* Surfaces and text */
+  --bg: #F5F7FA;
+  --card: #FFFFFF;
+  --ink: #142B45;
+  --muted: #64748B;
+  --muted-strong: #55657B; /* for small text on --bg and --fill, where --muted is just under 4.5:1 */
+  --line: #DFE5EC;
+  --fill: #EFF3F7;       /* inputs, tracks */
+
+  /* Actions. White on teal is too faint to read (3:1), so teal always carries navy text. */
+  --action: var(--navy);
+  --on-action: #FFFFFF;
+  --accent: var(--teal);
+  --on-accent: var(--navy);
+  --link: #0B7564;       /* teal darkened so small text stays readable */
+
+  /* Headline panels */
+  --panel: var(--navy);
+  --on-panel: #FFFFFF;
+  --panel-muted: #B4C3D3;
+  --tint: #E6F5F2;
+
+  /* Charts (checked for colour-blind separation) */
+  --in: var(--teal);
+  --out: #E0662F;
+
+  --danger: #C3261F;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0B1A2B;
+    --card: #12263D;
+    --ink: #EEF3F8;
+    --muted: #A3B4C6;
+    --muted-strong: #A3B4C6;
+    --line: #26405C;
+    --fill: #1B334E;
+    --action: var(--teal);
+    --on-action: #0B1A2B;
+    --link: #4CCBB3;
+    --panel: #1A3858;
+    --tint: #123B45;
+    --out: #E76624;
+    --danger: #FF8E85;
+  }
+}

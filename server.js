@@ -22,19 +22,19 @@ const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || 'admin').trim();
   const count = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
   if (count === 0) {
     if (!APP_PASSWORD_HASH) {
-      console.error('\n[ledger] No users exist and APP_PASSWORD_HASH is not set in .env');
-      console.error('[ledger] Run: node scripts/set-password.js "yourPassword", put the hash in .env, then restart.\n');
+      console.error('\n[anovex-finance] No users exist and APP_PASSWORD_HASH is not set in .env');
+      console.error('[anovex-finance] Run: node scripts/set-password.js "yourPassword", put the hash in .env, then restart.\n');
       return;
     }
     db.prepare('INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, 1)').run(ADMIN_USERNAME, APP_PASSWORD_HASH);
-    console.log(`[ledger] Created admin account "${ADMIN_USERNAME}" (same password as before).`);
+    console.log(`[anovex-finance] Created admin account "${ADMIN_USERNAME}" (same password as before).`);
   }
   // Rows from the old single-user version have no owner: give them to the first admin.
   const admin = db.prepare('SELECT id FROM users WHERE is_admin = 1 ORDER BY id LIMIT 1').get();
   if (admin) {
     const t = db.prepare('UPDATE transactions SET user_id = ? WHERE user_id IS NULL').run(admin.id).changes;
     const l = db.prepare('UPDATE loans SET user_id = ? WHERE user_id IS NULL').run(admin.id).changes;
-    if (t || l) console.log(`[ledger] Assigned ${t} existing entries and ${l} loans to admin "${ADMIN_USERNAME}".`);
+    if (t || l) console.log(`[anovex-finance] Assigned ${t} existing entries and ${l} loans to admin "${ADMIN_USERNAME}".`);
   }
 })();
 
@@ -331,5 +331,5 @@ app.get('*', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`[ledger] Finance tracker running on http://localhost:${PORT}`);
+  console.log(`[anovex-finance] Anovex Finance running on http://localhost:${PORT}`);
 });

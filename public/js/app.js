@@ -64,7 +64,11 @@
     return false;
   }
 
+  const VIEW_TITLES = { dashboard: 'Overview', transactions: 'Entries', loans: 'Lent out', account: 'Account' };
+  const setTitle = (page) => { document.title = `${page} | ${window.BRAND.name}`; };
+
   function showLogin() {
+    setTitle('Log in');
     closeModals();
     state.me = null;
     $('#app').classList.remove('locked');
@@ -117,6 +121,7 @@
   // ---------------- Navigation ----------------
   function setView(view) {
     state.view = view;
+    setTitle(VIEW_TITLES[view]);
     $$('.view').forEach(v => v.classList.add('hidden'));
     $(`#view-${view}`).classList.remove('hidden');
     $$('.nav-tab, .bnav-btn').forEach(b => {

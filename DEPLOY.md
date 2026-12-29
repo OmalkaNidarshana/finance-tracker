@@ -1,4 +1,4 @@
-# Deploying Ledger to AWS Lightsail
+# Deploying Anovex Finance to AWS Lightsail
 
 This app is one Node.js process with a built-in SQLite database — no separate
 database server, no Docker, no build step. That keeps the Lightsail setup short.
@@ -80,7 +80,7 @@ node server.js
 ```bash
 sudo tee /etc/systemd/system/ledger.service > /dev/null << 'EOF'
 [Unit]
-Description=Ledger finance tracker
+Description=Anovex Finance
 After=network.target
 
 [Service]

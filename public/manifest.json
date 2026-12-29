@@ -1,11 +1,11 @@
 {
-  "name": "Ledger — Personal Finance Tracker",
-  "short_name": "Ledger",
-  "description": "Track monthly income, expenses, and interest on money lent out.",
+  "name": "Anovex Finance",
+  "short_name": "Anovex Fin",
+  "description": "Your Money. Your Story. Track monthly income, expenses and interest on money you lend.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFD91A",
-  "theme_color": "#FFD91A",
+  "background_color": "#F5F7FA",
+  "theme_color": "#142B45",
   "orientation": "portrait-primary",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

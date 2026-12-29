@@ -1,5 +1,8 @@
-const CACHE = 'ledger-v3'; // bump this whenever the frontend changes so phones drop the old copy
-const SHELL = ['/', '/css/style.css?v=3', '/js/app.js?v=3', '/manifest.json'];
+const CACHE = 'anovex-v4'; // bump this whenever the frontend changes so phones drop the old copy
+const SHELL = [
+  '/', '/css/brand.css?v=4', '/css/style.css?v=4', '/js/brand.js?v=4', '/js/app.js?v=4', '/manifest.json',
+  '/brand/logo.png', '/brand/logo-dark.png', '/brand/symbol.png', '/brand/symbol-dark.png'
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
