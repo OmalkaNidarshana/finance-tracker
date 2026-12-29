@@ -8,10 +8,10 @@ const bcrypt = require('bcryptjs');
 const root = path.join(__dirname, '..');
 const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'anovex-test-'));
 
-async function start(port, dir = tempDir()) {
+async function start(port, dir = tempDir(), env = {}) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), DATA_DIR: dir, NODE_ENV: 'test', SESSION_SECRET: 'test', ADMIN_USERNAME: 'admin', APP_PASSWORD_HASH: bcrypt.hashSync('admin-pass', 4) },
+    env: { ...process.env, PORT: String(port), DATA_DIR: dir, NODE_ENV: 'test', SESSION_SECRET: 'test', ADMIN_USERNAME: 'admin', APP_PASSWORD_HASH: bcrypt.hashSync('admin-pass', 4), ...env },
     stdio: 'pipe'
   });
   let log = '';
@@ -39,7 +39,7 @@ async function start(port, dir = tempDir()) {
     return call;
   }
   const stop = () => new Promise((r) => { child.once('exit', r); child.kill(); });
-  return { login, stop };
+  return { login, stop, base };
 }
 
 module.exports = { start, tempDir };

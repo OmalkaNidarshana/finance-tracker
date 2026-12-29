@@ -141,15 +141,15 @@ Certbot edits the Nginx config for HTTPS and sets up auto-renewal. Without a
 domain, you can still use the app over plain HTTP with the static IP — fine
 for personal use, just not encrypted in transit.
 
-If you go HTTPS-only, also remove `DISABLE_SECURE_COOKIE` from `.env` if you added
-it for testing — the session cookie should be marked `secure` in production.
+The session cookie is marked `secure` automatically when the site is opened over
+HTTPS. This relies on the `X-Forwarded-Proto` line in the Nginx config above.
 
 ## 8. Everyday use
 
 - Open `http://YOUR_STATIC_IP` (or your domain) in your phone's browser, then
   **"Add to Home Screen"** — the app installs as a PWA and opens full-screen
-  like a native app, works offline for viewing cached data, and needs no App
-  Store submission.
+  like a native app and needs no App Store submission. Viewing or changing your
+  data needs a connection.
 - To update the app later: back up `data/ledger.db` (see below), `git pull` (or
   re-`scp` changed files), run `npm install --omit=dev`, then
   `sudo systemctl restart ledger`. New database tables are added on start.
@@ -162,9 +162,16 @@ it for testing — the session cookie should be marked `secure` in production.
 
 ## Changing your password later
 
+Log in, open **Account** and use **Change password**. This signs you out on your
+other devices. `APP_PASSWORD_HASH` in `.env` is only used to create the first
+admin account, so changing it later has no effect.
+
+If the admin password is forgotten, reset it on the server (at least 8 characters):
+
 ```bash
 cd /home/ubuntu/finance-tracker
-node scripts/set-password.js "your-new-password"
-nano .env   # replace APP_PASSWORD_HASH with the new value
-sudo systemctl restart ledger
+node scripts/reset-user-password.js admin "your-new-password"
 ```
+
+Use your own admin name if you set `ADMIN_USERNAME`. Anyone else's password can be
+reset by the admin from the Account page.

@@ -18,9 +18,19 @@ const { today, isDate } = require('./lib/dates');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const SESSION_SECRET = process.env.SESSION_SECRET || 'change-me-please-change-me';
 const APP_PASSWORD_HASH = process.env.APP_PASSWORD_HASH; // only used once, to create the first admin
 const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || 'admin').trim();
+
+// ---------- Session secret ----------
+// Never fall back to a value that is published in the code: anyone could forge an admin login with it.
+// Without a real secret in .env, make a random one and keep it in the database.
+function sessionSecret() {
+  const fromEnv = (process.env.SESSION_SECRET || '').trim();
+  if (fromEnv && fromEnv !== 'change-this-to-a-long-random-string') return fromEnv; // the .env.example placeholder
+  db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('session_secret', ?)").run(crypto.randomBytes(32).toString('hex'));
+  console.log('[anovex-finance] SESSION_SECRET is not set in .env, using a random one kept in the database.');
+  return db.prepare("SELECT value FROM settings WHERE key = 'session_secret'").get().value;
+}
 
 // ---------- First run: create the admin account and adopt any pre-existing data ----------
 (function bootstrapAdmin() {
@@ -50,11 +60,12 @@ app.use('/api/import', express.json({ limit: '900kb' })); // bank statements are
 app.use(express.json({ limit: '256kb' }));
 app.use(cookieSession({
   name: 'ledger_session',
-  secret: SESSION_SECRET,
+  secret: sessionSecret(),
   maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
   sameSite: 'lax',
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production' && process.env.DISABLE_SECURE_COOKIE !== '1'
+  httpOnly: true
+  // "secure" is left out on purpose: the cookie is then marked secure whenever the request came over
+  // HTTPS (directly or through the proxy), and logging in over plain HTTP still works.
 }));
 
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
@@ -232,6 +243,8 @@ app.put('/api/transactions/:id', requireAuth, (req, res) => {
   const { type, category, amount, txn_date, note, account_id } = req.body || {};
   const existing = db.prepare('SELECT * FROM transactions WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!existing) return res.status(404).json({ error: 'Not found' });
+  if (type !== undefined && !['income', 'expense'].includes(type)) return res.status(400).json({ error: 'Invalid type' });
+  if (amount !== undefined && !(Number(amount) > 0 && Number.isFinite(Number(amount)))) return res.status(400).json({ error: 'Enter an amount above zero' });
   if (txn_date && !isDate(txn_date)) return res.status(400).json({ error: 'Enter a valid date' });
   const account = account_id === undefined ? existing.account_id : plan.accountId(account_id, req.user.id);
   if (account === undefined) return res.status(400).json({ error: 'Choose one of your accounts' });
@@ -240,7 +253,7 @@ app.put('/api/transactions/:id', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'This entry comes from a loan payment. Change the payment on the Loans page instead.' });
   }
   db.prepare('UPDATE transactions SET type=?, category=?, amount=?, txn_date=?, note=?, account_id=? WHERE id=? AND user_id=?')
-    .run(type || existing.type, category || existing.category, Number(amount) || existing.amount,
+    .run(type ?? existing.type, category || existing.category, amount === undefined ? existing.amount : Number(amount),
       txn_date || existing.txn_date, note ?? existing.note, account, req.params.id, req.user.id);
   res.json(db.prepare(`${TXN} WHERE id = ?`).get(req.params.id));
 });
