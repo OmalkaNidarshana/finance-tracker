@@ -22,6 +22,19 @@ desktop. One Node.js process, one SQLite file — nothing else to configure.
   a temporary password; the person must choose their own at first login.
   There is no public sign-up. The admin can reset a password or disable a
   person (their data is kept).
+- **Plan** — monthly budgets with warnings, accounts (cash, bank, card) with
+  transfers, recurring entries that add themselves, and savings goals.
+- **Reports** — compare months and years, follow one category, export CSV
+  files that open in Excel, and print or save statements as PDF.
+- **Loans in both directions** — money you lend and money you owe, with due
+  dates, monthly instalments, overdue amounts, printable statements and
+  WhatsApp reminders. Interest payments can be added to your income or
+  expenses automatically.
+- **Bank statement import** — from CSV, with entries you already have left out.
+- **Receipt photos** on entries, and your own categories.
+- **Payment reminders** — notifications on phone or computer 3 days before a
+  payment, on the day, and weekly while it is late. These need the site to run
+  on HTTPS; on iPhone, add the app to the Home Screen first.
 - **Installable PWA** — "Add to Home Screen" on iOS/Android for a full-screen,
   app-like experience with offline caching of the shell.
 
@@ -59,6 +72,9 @@ finance-tracker/
 ├── server.js           Express app + all API routes
 ├── db.js                SQLite schema and connection
 ├── interest.js          Simple-interest calculation logic
+├── lib/                 Dates, payment plans, recurring entries, notifications
+├── routes/              Loans, planning, reports and import routes
+├── test/                Automated tests: npm test
 ├── scripts/
 │   └── set-password.js  Generates the login password hash
 ├── public/               Static frontend (served directly, no build)
@@ -74,6 +90,12 @@ finance-tracker/
 ├── .env.example
 └── DEPLOY.md
 ```
+
+## Tests
+
+`npm test` starts the server on temporary databases and checks the loan maths,
+budgets, recurring entries, import, privacy between users, and upgrading an
+older database. Your own data is not touched.
 
 ## Multi-user notes
 

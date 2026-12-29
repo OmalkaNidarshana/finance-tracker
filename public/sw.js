@@ -1,6 +1,7 @@
-const CACHE = 'anovex-v6'; // bump this whenever the frontend changes so phones drop the old copy
+const CACHE = 'anovex-v7'; // bump this whenever the frontend changes so phones drop the old copy
 const SHELL = [
-  '/', '/css/brand.css?v=6', '/css/style.css?v=6', '/js/brand.js?v=6', '/js/app.js?v=6', '/manifest.json',
+  '/', '/css/brand.css?v=7', '/css/style.css?v=7', '/js/brand.js?v=7', '/js/app.js?v=7',
+  '/js/loans.js?v=7', '/js/plan.js?v=7', '/js/reports.js?v=7', '/js/import.js?v=7', '/js/reminders.js?v=7', '/manifest.json',
   '/brand/logo.png', '/brand/logo-dark.png', '/brand/symbol.png', '/brand/symbol-dark.png'
 ];
 
@@ -26,4 +27,21 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request))
   );
+});
+
+// Loan reminders sent by the server
+self.addEventListener('push', (event) => {
+  const m = event.data ? event.data.json() : {};
+  event.waitUntil(self.registration.showNotification(m.title || 'Anovex Finance', {
+    body: m.body || '', icon: '/icons/icon-192.png', tag: 'loan-reminder', data: { view: m.view }
+  }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const { view } = event.notification.data || {};
+  event.waitUntil(self.clients.matchAll({ type: 'window' }).then((open) => {
+    if (!open.length) return self.clients.openWindow(`/?view=${view || 'loans'}`);
+    open[0].postMessage({ view });
+    return open[0].focus();
+  }));
 });

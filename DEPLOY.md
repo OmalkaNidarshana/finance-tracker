@@ -150,8 +150,11 @@ it for testing — the session cookie should be marked `secure` in production.
   **"Add to Home Screen"** — the app installs as a PWA and opens full-screen
   like a native app, works offline for viewing cached data, and needs no App
   Store submission.
-- To update the app later: `git pull` (or re-`scp` changed files), then
-  `sudo systemctl restart ledger`.
+- To update the app later: back up `data/ledger.db` (see below), `git pull` (or
+  re-`scp` changed files), run `npm install --omit=dev`, then
+  `sudo systemctl restart ledger`. New database tables are added on start.
+- Set `TZ` in `.env` (e.g. `TZ=Asia/Colombo`) so due dates, reminders and
+  recurring entries follow your local day. Notifications need HTTPS.
 - Your data lives in `finance-tracker/data/ledger.db`. Back it up periodically:
   `scp ubuntu@YOUR_STATIC_IP:/home/ubuntu/finance-tracker/data/ledger.db ./backup-$(date +%F).db`
   Lightsail also offers automatic instance snapshots under **Snapshots** in

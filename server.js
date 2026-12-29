@@ -9,7 +9,12 @@ const rateLimit = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 
 const db = require('./db');
-const { calculateLoan } = require('./interest');
+const loans = require('./routes/loans');
+const plan = require('./routes/plan');
+const reports = require('./routes/reports');
+const { runRecurring } = require('./lib/recurring');
+const { sendReminders } = require('./lib/push');
+const { today, isDate } = require('./lib/dates');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -41,6 +46,7 @@ const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || 'admin').trim();
 app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
+app.use('/api/import', express.json({ limit: '900kb' })); // bank statements are bigger than ordinary requests
 app.use(express.json({ limit: '256kb' }));
 app.use(cookieSession({
   name: 'ledger_session',
@@ -108,6 +114,7 @@ app.post('/api/logout', (req, res) => {
 app.get('/api/me', (req, res) => {
   const u = loadSessionUser(req);
   if (!u) return res.json({ authed: false });
+  if (!u.must_change_password) runRecurring(u.id); // the app asks for this on opening, so entries due today are ready
   res.json({ authed: true, username: u.username, isAdmin: !!u.is_admin, mustChangePassword: !!u.must_change_password });
 });
 
@@ -156,6 +163,7 @@ app.post('/api/admin/users/:id/reset', requireAdmin, (req, res) => {
   const pw = tempPassword();
   db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?')
     .run(bcrypt.hashSync(pw, 10), id);
+  db.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').run(id); // signed out everywhere, so stop notifications too
   res.json({ username: target.username, tempPassword: pw });
 });
 
@@ -171,13 +179,16 @@ app.post('/api/admin/users/:id/disabled', requireAdmin, (req, res) => {
 
 // ---------- Categories (shared defaults + the user's own) ----------
 app.get('/api/categories', requireAuth, (req, res) => {
-  const rows = db.prepare('SELECT id, name, type FROM categories WHERE user_id IS NULL OR user_id = ? ORDER BY type, name').all(req.user.id);
+  const rows = db.prepare('SELECT id, name, type, user_id IS NOT NULL AS own FROM categories WHERE user_id IS NULL OR user_id = ? ORDER BY type, name').all(req.user.id);
   res.json(rows);
 });
 
 app.post('/api/categories', requireAuth, (req, res) => {
   const { name, type } = req.body || {};
-  if (!name || !['income', 'expense'].includes(type)) return res.status(400).json({ error: 'name and valid type required' });
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 60 || !['income', 'expense'].includes(type)) return res.status(400).json({ error: 'name and valid type required' });
+  if (db.prepare('SELECT 1 FROM categories WHERE name = ? COLLATE NOCASE AND (user_id IS NULL OR user_id = ?)').get(name.trim(), req.user.id)) {
+    return res.status(400).json({ error: 'Category already exists' });
+  }
   try {
     const info = db.prepare('INSERT INTO categories (name, type, user_id) VALUES (?, ?, ?)').run(name.trim(), type, req.user.id);
     res.json({ id: info.lastInsertRowid, name: name.trim(), type });
@@ -186,10 +197,17 @@ app.post('/api/categories', requireAuth, (req, res) => {
   }
 });
 
+// Entries keep the category name, so removing a category never changes past records.
+app.delete('/api/categories/:id', requireAuth, (req, res) => {
+  db.prepare('DELETE FROM categories WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
+  res.json({ ok: true });
+});
+
 // ---------- Transactions ----------
+const TXN = 'SELECT t.*, EXISTS (SELECT 1 FROM receipts r WHERE r.txn_id = t.id) AS has_receipt FROM transactions t';
 app.get('/api/transactions', requireAuth, (req, res) => {
   const { month, type } = req.query; // month = YYYY-MM
-  let query = 'SELECT * FROM transactions WHERE user_id = ?';
+  let query = `${TXN} WHERE user_id = ?`;
   const params = [req.user.id];
   if (month) { query += ' AND txn_date LIKE ?'; params.push(`${month}%`); }
   if (type) { query += ' AND type = ?'; params.push(type); }
@@ -198,130 +216,58 @@ app.get('/api/transactions', requireAuth, (req, res) => {
 });
 
 app.post('/api/transactions', requireAuth, (req, res) => {
-  const { type, category, amount, txn_date, note } = req.body || {};
+  const { type, category, amount, txn_date, note, account_id } = req.body || {};
   if (!['income', 'expense'].includes(type)) return res.status(400).json({ error: 'Invalid type' });
   const amt = Number(amount);
   if (!category || !amt || amt <= 0) return res.status(400).json({ error: 'category and positive amount required' });
-  if (!txn_date) return res.status(400).json({ error: 'txn_date required' });
-  const info = db.prepare('INSERT INTO transactions (user_id, type, category, amount, txn_date, note) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(req.user.id, type, category, amt, txn_date, note || '');
-  res.json(db.prepare('SELECT * FROM transactions WHERE id = ?').get(info.lastInsertRowid));
+  if (!isDate(txn_date)) return res.status(400).json({ error: 'txn_date required' });
+  const account = plan.accountId(account_id, req.user.id);
+  if (account === undefined) return res.status(400).json({ error: 'Choose one of your accounts' });
+  const info = db.prepare('INSERT INTO transactions (user_id, type, category, amount, txn_date, note, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(req.user.id, type, category, amt, txn_date, note || '', account);
+  res.json(db.prepare(`${TXN} WHERE id = ?`).get(info.lastInsertRowid));
 });
 
 app.put('/api/transactions/:id', requireAuth, (req, res) => {
-  const { type, category, amount, txn_date, note } = req.body || {};
+  const { type, category, amount, txn_date, note, account_id } = req.body || {};
   const existing = db.prepare('SELECT * FROM transactions WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!existing) return res.status(404).json({ error: 'Not found' });
-  db.prepare('UPDATE transactions SET type=?, category=?, amount=?, txn_date=?, note=? WHERE id=? AND user_id=?')
+  if (txn_date && !isDate(txn_date)) return res.status(400).json({ error: 'Enter a valid date' });
+  const account = account_id === undefined ? existing.account_id : plan.accountId(account_id, req.user.id);
+  if (account === undefined) return res.status(400).json({ error: 'Choose one of your accounts' });
+  const changed = (value, old) => value !== undefined && value !== old;
+  if (existing.repayment_id && (changed(type, existing.type) || changed(txn_date, existing.txn_date) || (amount !== undefined && Number(amount) !== existing.amount))) {
+    return res.status(400).json({ error: 'This entry comes from a loan payment. Change the payment on the Loans page instead.' });
+  }
+  db.prepare('UPDATE transactions SET type=?, category=?, amount=?, txn_date=?, note=?, account_id=? WHERE id=? AND user_id=?')
     .run(type || existing.type, category || existing.category, Number(amount) || existing.amount,
-      txn_date || existing.txn_date, note ?? existing.note, req.params.id, req.user.id);
-  res.json(db.prepare('SELECT * FROM transactions WHERE id = ?').get(req.params.id));
+      txn_date || existing.txn_date, note ?? existing.note, account, req.params.id, req.user.id);
+  res.json(db.prepare(`${TXN} WHERE id = ?`).get(req.params.id));
 });
 
 app.delete('/api/transactions/:id', requireAuth, (req, res) => {
-  db.prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
+  db.transaction(() => {
+    // If it was made from a loan payment, stop that payment from adding it again
+    db.prepare('UPDATE loan_repayments SET track_interest = 0 WHERE id = (SELECT repayment_id FROM transactions WHERE id = ? AND user_id = ?)').run(req.params.id, req.user.id);
+    db.prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
+  })();
   res.json({ ok: true });
 });
 
 app.get('/api/summary', requireAuth, (req, res) => {
   const { month } = req.query;
-  const like = month ? `${month}%` : `${new Date().toISOString().slice(0, 7)}%`;
+  const like = month ? `${month}%` : `${today().slice(0, 7)}%`;
   const uid = req.user.id;
   const income = db.prepare("SELECT COALESCE(SUM(amount),0) AS t FROM transactions WHERE user_id = ? AND type='income' AND txn_date LIKE ?").get(uid, like).t;
   const expense = db.prepare("SELECT COALESCE(SUM(amount),0) AS t FROM transactions WHERE user_id = ? AND type='expense' AND txn_date LIKE ?").get(uid, like).t;
   const byCategory = db.prepare('SELECT category, type, SUM(amount) AS total FROM transactions WHERE user_id = ? AND txn_date LIKE ? GROUP BY category, type ORDER BY total DESC').all(uid, like);
-  res.json({ month: month || new Date().toISOString().slice(0, 7), income, expense, balance: income - expense, byCategory });
+  res.json({ month: month || today().slice(0, 7), income, expense, balance: income - expense, byCategory });
 });
 
-// ---------- Loans (money lent out) ----------
-function loanWithCalc(loan) {
-  const repayments = db.prepare('SELECT * FROM loan_repayments WHERE loan_id = ? ORDER BY repay_date ASC, id ASC').all(loan.id);
-  const calc = calculateLoan(loan, repayments);
-  return { ...loan, repayments, calc };
-}
-const getOwnLoan = (id, userId) => db.prepare('SELECT * FROM loans WHERE id = ? AND user_id = ?').get(id, userId);
-
-app.get('/api/loans', requireAuth, (req, res) => {
-  const loans = db.prepare('SELECT * FROM loans WHERE user_id = ? ORDER BY status ASC, created_at DESC').all(req.user.id);
-  res.json(loans.map(loanWithCalc));
-});
-
-app.get('/api/loans/summary', requireAuth, (req, res) => {
-  const loans = db.prepare("SELECT * FROM loans WHERE user_id = ? AND status = 'active'").all(req.user.id).map(loanWithCalc);
-  const totalOutstanding = loans.reduce((s, l) => s + l.calc.totalOutstanding, 0);
-  const totalPrincipal = loans.reduce((s, l) => s + l.calc.outstandingPrincipal, 0);
-  const totalInterest = loans.reduce((s, l) => s + l.calc.accruedInterest, 0);
-  res.json({
-    activeLoans: loans.length,
-    totalOutstanding: Math.round(totalOutstanding * 100) / 100,
-    totalPrincipal: Math.round(totalPrincipal * 100) / 100,
-    totalInterest: Math.round(totalInterest * 100) / 100
-  });
-});
-
-app.get('/api/loans/:id', requireAuth, (req, res) => {
-  const loan = getOwnLoan(req.params.id, req.user.id);
-  if (!loan) return res.status(404).json({ error: 'Not found' });
-  res.json(loanWithCalc(loan));
-});
-
-app.post('/api/loans', requireAuth, (req, res) => {
-  const { borrower, principal, annual_rate, start_date, notes } = req.body || {};
-  const p = Number(principal);
-  const rate = Number(annual_rate || 0);
-  if (!borrower || !p || p <= 0) return res.status(400).json({ error: 'borrower and positive principal required' });
-  if (!start_date) return res.status(400).json({ error: 'start_date required' });
-  const info = db.prepare('INSERT INTO loans (user_id, borrower, principal, annual_rate, start_date, notes) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(req.user.id, borrower.trim(), p, rate, start_date, notes || '');
-  res.json(loanWithCalc(db.prepare('SELECT * FROM loans WHERE id = ?').get(info.lastInsertRowid)));
-});
-
-app.put('/api/loans/:id', requireAuth, (req, res) => {
-  const existing = getOwnLoan(req.params.id, req.user.id);
-  if (!existing) return res.status(404).json({ error: 'Not found' });
-  const { borrower, principal, annual_rate, start_date, notes, status } = req.body || {};
-  db.prepare('UPDATE loans SET borrower=?, principal=?, annual_rate=?, start_date=?, notes=?, status=? WHERE id=? AND user_id=?').run(
-    borrower || existing.borrower,
-    Number(principal) || existing.principal,
-    annual_rate !== undefined ? Number(annual_rate) : existing.annual_rate,
-    start_date || existing.start_date,
-    notes ?? existing.notes,
-    status || existing.status,
-    req.params.id, req.user.id
-  );
-  res.json(loanWithCalc(db.prepare('SELECT * FROM loans WHERE id = ?').get(req.params.id)));
-});
-
-app.delete('/api/loans/:id', requireAuth, (req, res) => {
-  db.prepare('DELETE FROM loans WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
-  res.json({ ok: true });
-});
-
-app.post('/api/loans/:id/repayments', requireAuth, (req, res) => {
-  const loan = getOwnLoan(req.params.id, req.user.id);
-  if (!loan) return res.status(404).json({ error: 'Loan not found' });
-  const { amount, repay_date, note } = req.body || {};
-  const amt = Number(amount);
-  if (!amt || amt <= 0) return res.status(400).json({ error: 'positive amount required' });
-  if (!repay_date) return res.status(400).json({ error: 'repay_date required' });
-  db.prepare('INSERT INTO loan_repayments (loan_id, amount, repay_date, note) VALUES (?, ?, ?, ?)')
-    .run(loan.id, amt, repay_date, note || '');
-
-  const updated = loanWithCalc(db.prepare('SELECT * FROM loans WHERE id = ?').get(loan.id));
-  if (updated.calc.isFullyRepaid && updated.status === 'active') {
-    db.prepare("UPDATE loans SET status='closed' WHERE id=?").run(loan.id);
-    updated.status = 'closed';
-  }
-  res.json(updated);
-});
-
-app.delete('/api/loans/:loanId/repayments/:repaymentId', requireAuth, (req, res) => {
-  const loan = getOwnLoan(req.params.loanId, req.user.id);
-  if (!loan) return res.status(404).json({ error: 'Loan not found' });
-  db.prepare('DELETE FROM loan_repayments WHERE id = ? AND loan_id = ?').run(req.params.repaymentId, loan.id);
-  db.prepare("UPDATE loans SET status='active' WHERE id=?").run(loan.id);
-  res.json({ ok: true });
-});
+// ---------- Loans, planning, reports ----------
+loans.register(app, requireAuth);
+plan.register(app, requireAuth);
+reports.register(app, requireAuth);
 
 // ---------- Static frontend (PWA) ----------
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1d' }));
@@ -329,6 +275,14 @@ app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found' });
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
+
+// ---------- Hourly jobs: recurring entries and loan reminders ----------
+function hourly() {
+  try { runRecurring(); } catch (e) { console.error('[anovex-finance] Recurring entries failed:', e.message); }
+  sendReminders(loans.loansOf).catch((e) => console.error('[anovex-finance] Reminders failed:', e.message));
+}
+hourly();
+setInterval(hourly, 60 * 60 * 1000);
 
 app.listen(PORT, () => {
   console.log(`[anovex-finance] Anovex Finance running on http://localhost:${PORT}`);

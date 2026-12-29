@@ -67,6 +67,71 @@ CREATE TABLE IF NOT EXISTS users (
 );
 `);
 
+// ---------- Planning, receipts and notifications ----------
+db.exec(`
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('cash','bank','card')),
+  opening_balance REAL NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS transfers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  from_account INTEGER NOT NULL REFERENCES accounts(id),
+  to_account INTEGER NOT NULL REFERENCES accounts(id),
+  amount REAL NOT NULL CHECK (amount > 0),
+  transfer_date TEXT NOT NULL,
+  note TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS budgets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  category TEXT NOT NULL,
+  amount REAL NOT NULL CHECK (amount > 0),   -- per month
+  UNIQUE (user_id, category)
+);
+CREATE TABLE IF NOT EXISTS recurring (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  type TEXT NOT NULL CHECK (type IN ('income','expense')),
+  category TEXT NOT NULL,
+  amount REAL NOT NULL CHECK (amount > 0),
+  note TEXT DEFAULT '',
+  frequency TEXT NOT NULL CHECK (frequency IN ('weekly','monthly','yearly')),
+  start_date TEXT NOT NULL,
+  next_date TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  account_id INTEGER REFERENCES accounts(id)
+);
+CREATE TABLE IF NOT EXISTS goals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  target_amount REAL NOT NULL CHECK (target_amount > 0),
+  target_date TEXT
+);
+CREATE TABLE IF NOT EXISTS goal_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+  amount REAL NOT NULL,                      -- negative = taken back out
+  paid_date TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS receipts (
+  txn_id INTEGER PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE,
+  image BLOB NOT NULL                        -- JPEG
+);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL
+);
+`);
+
 // ---------- Migrations: add ownership (user_id) to existing tables ----------
 function hasColumn(table, col) {
   return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
@@ -95,11 +160,22 @@ const migrate = db.transaction(() => {
       ALTER TABLE categories_new RENAME TO categories;
     `);
   }
+  const add = (table, col, definition) => { if (!hasColumn(table, col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${definition}`); };
+  add('transactions', 'account_id', 'INTEGER REFERENCES accounts(id)');
+  add('transactions', 'repayment_id', 'INTEGER REFERENCES loan_repayments(id) ON DELETE SET NULL'); // set on interest entries made from a loan payment
+  add('loan_repayments', 'track_interest', 'INTEGER NOT NULL DEFAULT 0');
+  add('loans', 'direction', "TEXT NOT NULL DEFAULT 'lent'"); // or 'borrowed'
+  add('loans', 'due_date', 'TEXT'); // first (or only) payment
+  add('loans', 'installments', 'INTEGER NOT NULL DEFAULT 1'); // monthly payments
+  add('loans', 'phone', "TEXT NOT NULL DEFAULT ''");
+  add('users', 'last_reminder', 'TEXT');
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_cat_unique ON categories(COALESCE(user_id, 0), name);
     CREATE INDEX IF NOT EXISTS idx_txn_user_date ON transactions(user_id, txn_date);
     CREATE INDEX IF NOT EXISTS idx_txn_type ON transactions(type);
     CREATE INDEX IF NOT EXISTS idx_loans_user ON loans(user_id);
+    CREATE INDEX IF NOT EXISTS idx_txn_account ON transactions(account_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_txn_repayment ON transactions(repayment_id);
   `);
 });
 migrate();
@@ -109,7 +185,7 @@ const seedCategories = [
   ['Salary', 'income'], ['Business', 'income'], ['Interest Received', 'income'], ['Other Income', 'income'],
   ['Food & Groceries', 'expense'], ['Rent/Mortgage', 'expense'], ['Utilities', 'expense'],
   ['Transport', 'expense'], ['Health', 'expense'], ['Entertainment', 'expense'],
-  ['Education', 'expense'], ['Shopping', 'expense'], ['Other Expense', 'expense']
+  ['Education', 'expense'], ['Shopping', 'expense'], ['Interest Paid', 'expense'], ['Other Expense', 'expense']
 ];
 const insertCat = db.prepare('INSERT OR IGNORE INTO categories (name, type, is_default, user_id) VALUES (?, ?, 1, NULL)');
 db.transaction((rows) => { for (const [name, type] of rows) insertCat.run(name, type); })(seedCategories);

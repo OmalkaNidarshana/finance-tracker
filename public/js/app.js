@@ -21,16 +21,17 @@
     me: null,
     categories: [],
     txnFilter: { type: '' },
-    txnRows: []
+    txnRows: [],
+    accounts: []
   };
 
   // ---------------- API helper ----------------
   async function api(path, opts = {}) {
     const res = await fetch(path, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': opts.raw ? opts.raw.type : 'application/json' },
       credentials: 'same-origin',
       ...opts,
-      body: opts.body ? JSON.stringify(opts.body) : undefined
+      body: opts.raw || (opts.body ? JSON.stringify(opts.body) : undefined)
     });
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && path !== '/api/login') {
@@ -64,7 +65,7 @@
     return false;
   }
 
-  const VIEW_TITLES = { dashboard: 'Overview', transactions: 'Entries', loans: 'Lent out', account: 'Account' };
+  const VIEW_TITLES = { dashboard: 'Overview', transactions: 'Entries', plan: 'Plan', loans: 'Loans', reports: 'Reports', account: 'Account' };
   const setTitle = (page) => { document.title = `${page} | ${window.BRAND.name}`; };
 
   function showLogin() {
@@ -83,8 +84,11 @@
     $('#admin-panel').classList.toggle('hidden', !state.me.isAdmin);
     if (state.me.mustChangePassword) { lockToAccount(); return; }
     $('#app').classList.remove('locked');
-    await loadCategories();
-    setView('dashboard');
+    await loadLists();
+    // A tapped reminder opens the app at ?view=loans
+    const wanted = new URLSearchParams(location.search).get('view');
+    if (wanted) history.replaceState(null, '', '/');
+    setView(Object.hasOwn(VIEW_TITLES, wanted) ? wanted : 'dashboard');
   }
 
   // A user with a temporary password can only see the Account page until they change it.
@@ -113,6 +117,7 @@
   });
 
   async function logout() {
+    try { await window.App.stopReminders(); } catch (e) { /* offline or not subscribed */ }
     try { await api('/api/logout', { method: 'POST' }); } catch (e) { /* already signed out */ }
     showLogin();
   }
@@ -131,13 +136,16 @@
     window.scrollTo(0, 0);
     if (view === 'dashboard') loadDashboard();
     if (view === 'transactions') loadTransactions();
-    if (view === 'loans') loadLoans();
     if (view === 'account') loadAccount();
+    if (window.App.views[view]) window.App.views[view]();
   }
   $$('.nav-tab, .bnav-btn').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
   $$('[data-go]').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.go)));
 
-  // ---------------- Categories ----------------
+  // ---------------- Categories and accounts ----------------
+  async function loadLists() {
+    [state.categories, state.accounts] = await Promise.all([api('/api/categories'), api('/api/accounts')]);
+  }
   async function loadCategories() {
     state.categories = await api('/api/categories');
   }
@@ -161,13 +169,16 @@
     const month = state.month;
     $('#dash-month-label').textContent = monthLabel(month);
 
-    const [summary, loanSummary, rows] = await Promise.all([
+    const [summary, loanSummary, rows, alerts] = await Promise.all([
+
       api(`/api/summary?month=${month}`),
       api('/api/loans/summary'),
-      api(`/api/transactions?month=${month}`)
+      api(`/api/transactions?month=${month}`),
+      api('/api/alerts')
     ]);
     if (month !== state.month) return; // the user has already moved to another month
 
+    renderAlerts(alerts);
     const balance = fmt(summary.balance);
     $('#balance-label').textContent = summary.balance < 0 ? 'Overspent by' : 'Left over';
     $('#tally-balance').textContent = balance.replace('−', '');
@@ -177,6 +188,8 @@
 
     const n = loanSummary.activeLoans;
     $('#sum-active-loans').textContent = `${n} active ${n === 1 ? 'loan' : 'loans'}`;
+    $('#owe-line').classList.toggle('hidden', !loanSummary.borrowedLoans);
+    $('#sum-borrowed').textContent = fmt(loanSummary.totalBorrowed);
     $('#sum-principal').textContent = fmt(loanSummary.totalPrincipal);
     $('#sum-interest').textContent = fmt(loanSummary.totalInterest);
     $('#sum-total').textContent = fmt(loanSummary.totalOutstanding);
@@ -192,6 +205,22 @@
     flow = buildFlow(month, rows);
     drawFlow();
   }
+
+  // Late or upcoming loan payments and budgets that are nearly used up
+  function renderAlerts(alerts) {
+    $('#alerts').classList.toggle('hidden', !alerts.length);
+    $('#alerts-list').innerHTML = alerts.map(a => {
+      const loan = a.kind === 'loan';
+      const over = !loan && a.spent > a.amount;
+      const title = loan ? (a.direction === 'borrowed' ? `Pay ${a.name}` : `${a.name} owes you`) : `${a.name} budget`;
+      const sub = loan ? `${a.late ? 'Overdue since' : 'Due'} ${formatDate(a.date)}` : over ? `Over by ${fmt(a.spent - a.amount)}` : `${fmt(a.amount - a.spent)} left this month`;
+      return `<button class="entry" data-view="${loan ? 'loans' : 'plan'}"><span><span class="entry-title">${escapeHtml(title)}</span><span class="entry-sub ${a.late || over ? 'late' : ''}">${sub}</span></span><span class="plan-value">${fmt(loan ? a.amount : a.spent)}</span></button>`;
+    }).join('');
+  }
+  $('#alerts-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn) setView(btn.dataset.view);
+  });
 
   function renderBreakdown(box, rows, emptyText) {
     if (!rows.length) { box.innerHTML = `<p class="empty">${emptyText}</p>`; return; }
@@ -235,6 +264,14 @@
   }
   const compact = (v) => v >= 1e7 ? `${+(v / 1e7).toFixed(2)}Cr` : v >= 1e5 ? `${+(v / 1e5).toFixed(2)}L` : v >= 1e3 ? `${+(v / 1e3).toFixed(2)}k` : String(+v.toFixed(2));
 
+  // Round top value and evenly spaced round labels for a chart axis
+  function chartAxis(max) {
+    const top = niceMax(max);
+    const lead = Number(String(top / 10 ** Math.floor(Math.log10(top))).slice(0, 1));
+    const parts = { 3: 3, 5: 5, 6: 3 }[lead] || 4;
+    return { top, ticks: Array.from({ length: parts + 1 }, (_, i) => i / parts), compact };
+  }
+
   function drawFlow() {
     const box = $('#flow-chart');
     if (!flow) return;
@@ -243,10 +280,7 @@
     if (!W || !H) return;
     const L = 46, R = 10, T = 12, B = 30;
     const pts = flow.points, last = pts[pts.length - 1];
-    const top = niceMax(Math.max(last.in, last.out));
-    const lead = Number(String(top / 10 ** Math.floor(Math.log10(top))).slice(0, 1));
-    const parts = { 3: 3, 5: 5, 6: 3 }[lead] || 4; // keeps the axis labels on round numbers
-    const ticks = Array.from({ length: parts + 1 }, (_, i) => i / parts);
+    const { top, ticks } = chartAxis(Math.max(last.in, last.out));
     const x = (d) => L + (d / flow.days) * (W - L - R);
     const y = (v) => H - B - (v / top) * (H - T - B);
     const steps = (k) => pts.map((p, i) => i ? `H${x(p.day)}V${y(p[k])}` : `M${x(0)} ${y(0)}`).join('');
@@ -291,7 +325,8 @@
 
   // ---------------- Entry rows ----------------
   function entryRow(t, showDate) {
-    const sub = [showDate ? formatDate(t.txn_date) : '', t.note ? escapeHtml(t.note) : ''].filter(Boolean).join(' · ');
+    const account = state.accounts.find(a => a.id === t.account_id);
+    const sub = [showDate ? formatDate(t.txn_date) : '', t.note ? escapeHtml(t.note) : '', account ? escapeHtml(account.name) : '', t.has_receipt ? 'Receipt' : ''].filter(Boolean).join(' · ');
     return `
       <button class="entry" data-id="${t.id}">
         <span><span class="entry-title">${escapeHtml(t.category)}</span>${sub ? `<span class="entry-sub">${sub}</span>` : ''}</span>
@@ -367,11 +402,19 @@
     $('#txn-form').reset();
     currentTxnType = txn ? txn.type : 'expense';
     setTxnTypeUI(currentTxnType);
+    fillAccountSelect(txn ? txn.account_id : null);
+    showReceipt(txn);
+    // Interest entries follow their loan payment, so only the category, account and note can change here
+    const linked = !!(txn && txn.repayment_id);
+    $('#txn-linked').classList.toggle('hidden', !linked);
+    ['#txn-amount', '#txn-date'].forEach(q => { $(q).disabled = linked; });
+    $$('#txn-form-type .seg-btn').forEach(b => { b.disabled = linked; });
     if (txn) {
       $('#txn-modal-title').textContent = 'Edit entry';
       $('#txn-id').value = txn.id;
       $('#txn-amount').value = txn.amount;
       populateCategorySelect(txn.type);
+      if (!state.categories.some(c => c.type === txn.type && c.name === txn.category)) $('#txn-category').add(new Option(txn.category)); // a removed category
       $('#txn-category').value = txn.category;
       $('#txn-date').value = txn.txn_date;
       $('#txn-note').value = txn.note || '';
@@ -385,6 +428,46 @@
     }
     openModal('#txn-modal', '#txn-amount');
   }
+  function fillAccountSelect(id) {
+    const sel = $('#txn-account');
+    sel.innerHTML = '';
+    sel.add(new Option('None', ''));
+    state.accounts.forEach(a => sel.add(new Option(a.name, a.id)));
+    if (id && !state.accounts.some(a => a.id === id)) sel.add(new Option('Closed account', id));
+    sel.value = id || '';
+    $('#txn-account-field').classList.toggle('hidden', !state.accounts.length && !id);
+  }
+
+  // ---------------- Receipt photo ----------------
+  let removeReceipt = false;
+  function showReceipt(txn) {
+    removeReceipt = false;
+    const has = !!(txn && txn.has_receipt);
+    $('#receipt-current').classList.toggle('hidden', !has);
+    $('#receipt-view').href = has ? `/api/transactions/${txn.id}/receipt` : '#';
+    $('#receipt-label').textContent = has ? 'Replace receipt photo' : 'Receipt photo (optional)';
+  }
+  $('#receipt-remove').addEventListener('click', () => { removeReceipt = true; $('#receipt-current').classList.add('hidden'); });
+
+  // Phone photos are several MB: resize to at most 1600px and save as JPEG under 850 KB
+  async function shrinkPhoto(file) {
+    let image;
+    try { image = await createImageBitmap(file); } catch (e) { throw new Error('That photo could not be read. Use a JPG or PNG picture.'); }
+    for (let size = 1600, quality = 0.82; size > 500; size *= 0.8, quality -= 0.06) {
+      const scale = Math.min(1, size / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', quality));
+      if (blob && blob.size < 850000) return blob;
+    }
+    throw new Error('That photo is too large');
+  }
+
   function setTxnTypeUI(type) {
     currentTxnType = type;
     $$('#txn-form-type .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.type === type));
@@ -411,19 +494,38 @@
       category: $('#txn-category').value,
       amount: parseFloat($('#txn-amount').value),
       txn_date: $('#txn-date').value,
-      note: $('#txn-note').value.trim()
+      note: $('#txn-note').value.trim(),
+      account_id: $('#txn-account').value || null
     };
+    const save = $('[type=submit]', e.target);
+    save.disabled = true;
     try {
-      if (id) await api(`/api/transactions/${id}`, { method: 'PUT', body: payload });
-      else await api('/api/transactions', { method: 'POST', body: payload });
+      const file = $('#txn-receipt').files[0];
+      const photo = file ? await shrinkPhoto(file) : null; // before saving, so a bad photo never leaves a half-saved entry
+      const saved = id ? await api(`/api/transactions/${id}`, { method: 'PUT', body: payload }) : await api('/api/transactions', { method: 'POST', body: payload });
+      let message = 'Entry saved';
+      try {
+        if (photo) await api(`/api/transactions/${saved.id}/receipt`, { method: 'PUT', raw: photo });
+        else if (removeReceipt) await api(`/api/transactions/${saved.id}/receipt`, { method: 'DELETE' });
+      } catch (err) { message = 'Entry saved, but the receipt was not. Open the entry to try again.'; }
+      if (saved.type === 'expense' && message === 'Entry saved') message = await budgetMessage(saved) || message;
       closeModals();
-      toast('Entry saved');
+      toast(message);
       refreshEntries();
     } catch (err) {
       $('#txn-form-error').textContent = err.message;
       $('#txn-form-error').classList.remove('hidden');
-    }
+    } finally { save.disabled = false; }
   });
+
+  // Warns when the entry just saved brings its category to 80% of the monthly budget or more
+  async function budgetMessage(txn) {
+    try {
+      const b = (await api(`/api/budgets?month=${txn.txn_date.slice(0, 7)}`)).find(x => x.category === txn.category);
+      if (!b || b.spent < b.amount * 0.8) return '';
+      return b.spent > b.amount ? `Saved. ${b.category} is over budget by ${fmt(b.spent - b.amount)}` : `Saved. ${fmt(b.amount - b.spent)} left in the ${b.category} budget`;
+    } catch (e) { return ''; }
+  }
   $('#txn-delete-btn').addEventListener('click', async () => {
     const id = $('#txn-id').value;
     if (!id) return;
@@ -434,108 +536,44 @@
     refreshEntries();
   });
 
-  // ---------------- Loans view ----------------
-  async function loadLoans() {
-    const loans = await api('/api/loans');
-    const box = $('#loans-list');
-    if (!loans.length) { box.innerHTML = '<p class="empty">No loans yet. Use New loan to record money you lend.</p>'; return; }
-    box.innerHTML = loans.map(l => {
-      const closed = l.status === 'closed';
-      const paid = Math.min(100, Math.round((l.calc.totalPrincipalPaid / l.principal) * 100));
-      return `
-      <button class="loan-card ${closed ? 'closed' : ''}" data-id="${l.id}">
-        <span class="loan-top"><span>${escapeHtml(l.borrower)}</span>${closed ? '<span class="pill">Settled</span>' : ''}</span>
-        <span class="loan-meta">Lent ${formatDate(l.start_date)}, ${l.annual_rate ? `${l.annual_rate}% a year` : 'interest-free'}</span>
-        <span class="loan-owed">${fmt(closed ? l.principal : l.calc.totalOutstanding)}</span>
-        <span class="loan-meta">${closed ? 'lent and fully repaid' : l.calc.accruedInterest ? `owed today, including ${fmt(l.calc.accruedInterest)} interest` : 'owed today'}</span>
-        <span class="progress"><i style="width:${closed ? 100 : paid}%"></i></span>
-        <span class="loan-meta">${closed ? 100 : paid}% of ${fmt(l.principal)} principal repaid</span>
-      </button>`;
-    }).join('');
-    $$('.loan-card', box).forEach(card => {
-      card.addEventListener('click', () => openLoanDetail(loans.find(l => l.id == card.dataset.id)));
-    });
-  }
-
-  $('#open-add-loan').addEventListener('click', () => {
-    $('#loan-form').reset();
-    $('#loan-date').value = todayStr();
-    $('#loan-form-error').classList.add('hidden');
-    openModal('#loan-modal', '#loan-borrower');
-  });
-
-  $('#loan-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const payload = {
-      borrower: $('#loan-borrower').value.trim(),
-      principal: parseFloat($('#loan-principal').value),
-      annual_rate: parseFloat($('#loan-rate').value || 0),
-      start_date: $('#loan-date').value,
-      notes: $('#loan-notes').value.trim()
-    };
-    try {
-      await api('/api/loans', { method: 'POST', body: payload });
-      closeModals();
-      toast('Loan recorded');
-      loadLoans();
-    } catch (err) {
-      $('#loan-form-error').textContent = err.message;
-      $('#loan-form-error').classList.remove('hidden');
-    }
-  });
-
-  async function openLoanDetail(loan) {
-    $('#loan-detail-title').textContent = loan.borrower;
-    const c = loan.calc;
-    const body = $('#loan-detail-body');
-    body.innerHTML = `
-      <div class="detail-owed">Owed today<strong>${fmt(c.totalOutstanding)}</strong></div>
-      <dl class="stats">
-        <div><dt>Principal left</dt><dd>${fmt(c.outstandingPrincipal)}</dd></div>
-        <div><dt>Interest accrued</dt><dd>${fmt(c.accruedInterest)}</dd></div>
-        <div><dt>Originally lent</dt><dd>${fmt(loan.principal)}</dd></div>
-        <div><dt>Interest rate</dt><dd>${loan.annual_rate}% a year</dd></div>
-        <div><dt>Date lent</dt><dd>${formatDate(loan.start_date)}</dd></div>
-        <div><dt>Days since</dt><dd>${c.daysActive}</dd></div>
-      </dl>
-      ${loan.notes ? `<p class="hint detail-note">${escapeHtml(loan.notes)}</p>` : ''}
-      ${loan.status === 'active' ? `
-      <h3>Log a payment</h3>
-      <form id="repay-form" class="form repay-form">
-        <div class="field-pair">
-          <div><label for="repay-amount">Amount (Rs)</label><input type="number" inputmode="decimal" step="0.01" min="0.01" id="repay-amount" required></div>
-          <div><label for="repay-date">Date</label><input type="date" id="repay-date" value="${todayStr()}" required></div>
-        </div>
-        <button type="submit" class="btn btn-primary">Log payment</button>
-      </form>` : ''}
-      <h3>Payments received</h3>
-      ${loan.repayments.length ? loan.repayments.map(r => `
-        <div class="repay-row"><span>${formatDate(r.repay_date)}</span><span>${fmt(r.amount)}</span></div>
-      `).join('') : '<p class="empty">None yet.</p>'}
-    `;
-    const repayForm = $('#repay-form');
-    if (repayForm) {
-      repayForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        try {
-          await api(`/api/loans/${loan.id}/repayments`, {
-            method: 'POST',
-            body: { amount: parseFloat($('#repay-amount').value), repay_date: $('#repay-date').value }
-          });
-          toast('Payment logged');
-          closeModals();
-          loadLoans();
-        } catch (err) { toast(err.message); }
-      });
-    }
-    openModal('#loan-detail-modal', '[data-close]');
-  }
-
   // ---------------- Account & people ----------------
   async function loadAccount() {
     $('#account-username').textContent = state.me ? state.me.username : '';
-    if (state.me && state.me.isAdmin && !state.me.mustChangePassword) loadUsers();
+    const locked = !state.me || state.me.mustChangePassword;
+    $$('#reminders-panel, #categories-panel').forEach(p => p.classList.toggle('hidden', locked));
+    if (locked) return;
+    window.App.loadReminders();
+    renderCategories();
+    if (state.me.isAdmin) loadUsers();
   }
+
+  function renderCategories() {
+    const own = state.categories.filter(c => c.own);
+    $('#categories-list').innerHTML = own.length ? own.map(c => `
+      <div class="user-row"><div><span class="user-name">${escapeHtml(c.name)}</span><div class="user-meta">${c.type === 'income' ? 'Income' : 'Expense'}</div></div>
+      <button class="btn-link danger" data-id="${c.id}" aria-label="Remove ${escapeHtml(c.name)}">Remove</button></div>`).join('') : '<p class="empty">You are using the standard categories.</p>';
+  }
+  $('#category-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#category-error').classList.add('hidden');
+    try {
+      await api('/api/categories', { method: 'POST', body: { name: $('#category-name').value.trim(), type: $('#category-type').value } });
+      $('#category-name').value = '';
+      await loadCategories();
+      renderCategories();
+      toast('Category added');
+    } catch (err) {
+      $('#category-error').textContent = err.message;
+      $('#category-error').classList.remove('hidden');
+    }
+  });
+  $('#categories-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || !confirm('Remove this category? Entries that use it keep it.')) return;
+    await api(`/api/categories/${btn.dataset.id}`, { method: 'DELETE' });
+    await loadCategories();
+    renderCategories();
+  });
 
   $('#pw-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -556,7 +594,7 @@
       $('#pw-current-label').textContent = 'Current password';
       $('#app').classList.remove('locked');
       toast('Password changed');
-      if (wasLocked) { await loadCategories(); setView('dashboard'); }
+      if (wasLocked) { await loadLists(); setView('dashboard'); }
     } catch (err) {
       errBox.textContent = err.message;
       errBox.classList.remove('hidden');
@@ -637,6 +675,7 @@
   let returnFocus = null;
   function openModal(sel, focusSel) {
     returnFocus = document.activeElement;
+    $('#toast').classList.add('hidden'); // it would cover the form's buttons
     document.body.style.overflow = 'hidden';
     $(sel).classList.remove('hidden');
     $(focusSel, $(sel)).focus();
@@ -653,6 +692,64 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModals(); });
 
+  // ---------------- Small forms, built from a list of fields ----------------
+  let currentForm = null;
+  function form(spec) {
+    currentForm = spec;
+    const input = (f) => {
+      const id = `f-${f.id}`, req = f.required ? 'required' : '', value = escapeHtml(f.value ?? '');
+      if (f.type === 'checkbox') return `<label class="check"><input type="checkbox" id="${id}" ${f.value ? 'checked' : ''}> ${f.label}</label>`;
+      let control;
+      if (f.type === 'select') control = `<select id="${id}">${f.options.map(([v, l]) => `<option value="${escapeHtml(v)}" ${String(v) === String(f.value ?? '') ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
+      else if (f.type === 'money') control = `<input type="number" class="input-amount" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" id="${id}" value="${value}" ${req}>`;
+      else control = `<input type="${f.type || 'text'}" id="${id}" value="${value}" ${req} placeholder="${escapeHtml(f.placeholder || '')}" ${f.type === 'number' ? `step="${f.step || 0.01}"` : ''} ${f.min !== undefined ? `min="${f.min}"` : ''}>`;
+      return `<label for="${id}">${f.label}</label>${control}`;
+    };
+    let html = '';
+    for (let i = 0; i < spec.fields.length; i++) {
+      const f = spec.fields[i], next = spec.fields[i + 1];
+      const pair = f.half && next && next.half;
+      html += pair ? `<div class="field-pair"><div>${input(f)}</div><div>${input(next)}</div></div>` : input(f);
+      if (pair) i++;
+      const hint = pair ? next.hint : f.hint;
+      if (hint) html += `<p class="hint">${hint}</p>`;
+    }
+    $('#form-title').textContent = spec.title;
+    $('#form-fields').innerHTML = html;
+    $('#form-save').textContent = spec.submit || 'Save';
+    $('#form-delete').hidden = !spec.deleteText;
+    $('#form-error').classList.add('hidden');
+    openModal('#form-modal', '#form-fields input, #form-fields select');
+    if (spec.onReady) spec.onReady();
+  }
+  async function runForm(work) {
+    $$('#form-save, #form-delete').forEach(b => { b.disabled = true; });
+    try { await work(); closeModals(); } catch (err) {
+      $('#form-error').textContent = err.message;
+      $('#form-error').classList.remove('hidden');
+    }
+    $$('#form-save, #form-delete').forEach(b => { b.disabled = false; });
+  }
+  $('#small-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const values = {};
+    currentForm.fields.forEach(f => {
+      const el = $(`#f-${f.id}`);
+      values[f.id] = f.type === 'checkbox' ? el.checked : f.type === 'number' || f.type === 'money' ? parseFloat(el.value || 0) : el.value.trim();
+    });
+    runForm(() => currentForm.onSubmit(values));
+  });
+  $('#form-delete').addEventListener('click', () => { if (confirm(currentForm.deleteText)) runForm(currentForm.onDelete); });
+
+  // ---------------- Print or save as PDF ----------------
+  function print(title, html) {
+    const old = document.title;
+    $('#print-body').innerHTML = html;
+    document.title = `${window.BRAND.name} ${title}`; // becomes the PDF file name
+    window.addEventListener('afterprint', () => { document.title = old; }, { once: true });
+    window.print();
+  }
+
   // ---------------- Utils ----------------
   function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -665,7 +762,15 @@
   // ---------------- Service worker ----------------
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (state.me && !state.me.mustChangePassword && Object.hasOwn(VIEW_TITLES, e.data.view)) setView(e.data.view);
+    });
   }
 
-  checkAuth();
+  // Shared with loans.js, plan.js, reports.js, import.js and reminders.js, which load after this file
+  window.App = {
+    $, $$, api, fmt, toast, escapeHtml, formatDate, todayStr, monthLabel, shiftMonth, chartAxis,
+    openModal, closeModals, form, print, state, refreshEntries, views: {}
+  };
+  document.addEventListener('DOMContentLoaded', checkAuth);
 })();

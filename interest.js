@@ -23,6 +23,7 @@ function calculateLoan(loan, repayments, asOfDate) {
   let cursor = loan.start_date;
   let totalInterestPaid = 0;
   let totalPrincipalPaid = 0;
+  const breakdown = []; // how each repayment was split
 
   for (const r of sorted) {
     const days = daysBetween(cursor, r.repay_date);
@@ -39,6 +40,7 @@ function calculateLoan(loan, repayments, asOfDate) {
     outstandingPrincipal -= principalPortion;
     totalPrincipalPaid += principalPortion;
 
+    breakdown.push({ id: r.id, interest: round2(interestPortion), principal: round2(principalPortion) });
     cursor = r.repay_date;
   }
 
@@ -55,6 +57,7 @@ function calculateLoan(loan, repayments, asOfDate) {
     totalOutstanding: round2(totalOutstanding),
     totalInterestPaid: round2(totalInterestPaid),
     totalPrincipalPaid: round2(totalPrincipalPaid),
+    breakdown,
     daysActive: daysBetween(loan.start_date, asOf),
     isFullyRepaid: outstandingPrincipal <= 0.01 && accruedInterest <= 0.01
   };

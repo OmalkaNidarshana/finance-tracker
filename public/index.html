@@ -27,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap" rel="stylesheet">
 <!-- When the frontend changes, bump ?v= here and in sw.js together -->
-<link rel="stylesheet" href="/css/brand.css?v=6">
-<link rel="stylesheet" href="/css/style.css?v=6">
+<link rel="stylesheet" href="/css/brand.css?v=7">
+<link rel="stylesheet" href="/css/style.css?v=7">
 </head>
 <body>
 
@@ -62,6 +62,8 @@
   <header class="topbar">
     <!-- Full logo; the symbol alone takes over where the bar is tight -->
     <picture class="logo">
+      <source srcset="/brand/symbol-dark.png" media="(max-width: 340px) and (prefers-color-scheme: dark)" width="468" height="364">
+      <source srcset="/brand/symbol.png" media="(max-width: 340px)" width="468" height="364">
       <source srcset="/brand/symbol-dark.png" media="(min-width: 861px) and (max-width: 980px) and (prefers-color-scheme: dark)" width="468" height="364">
       <source srcset="/brand/symbol.png" media="(min-width: 861px) and (max-width: 980px)" width="468" height="364">
       <source srcset="/brand/logo-dark.png" media="(prefers-color-scheme: dark)">
@@ -70,7 +72,9 @@
     <nav class="topnav" aria-label="Main">
       <button class="nav-tab" data-view="dashboard">Overview</button>
       <button class="nav-tab" data-view="transactions">Entries</button>
-      <button class="nav-tab" data-view="loans">Lent out</button>
+      <button class="nav-tab" data-view="plan">Plan</button>
+      <button class="nav-tab" data-view="loans">Loans</button>
+      <button class="nav-tab" data-view="reports">Reports</button>
       <button class="nav-tab" data-view="account">Account</button>
     </nav>
     <button class="btn btn-outline" id="logout-btn">Log out</button>
@@ -105,6 +109,11 @@
         </div>
       </div>
 
+      <div id="alerts" class="block hidden">
+        <h2>Needs attention</h2>
+        <div id="alerts-list"></div>
+      </div>
+
       <div class="columns">
         <div class="block">
           <h2>Where it went</h2>
@@ -125,6 +134,7 @@
           <h2>Owed to you</h2>
           <p class="owed-number" id="sum-total">Rs 0.00</p>
           <p class="owed-note"><span id="sum-active-loans">0 active loans</span>, interest to today</p>
+          <p id="owe-line" class="owe-line hidden">You owe <strong id="sum-borrowed">Rs 0.00</strong></p>
         </div>
         <div class="owed-split">
           <div class="split-bar" aria-hidden="true"><span id="split-principal"></span><span id="split-interest"></span></div>
@@ -141,7 +151,10 @@
     <section id="view-transactions" class="view page hidden">
       <header class="view-header">
         <h1>Entries</h1>
-        <button class="btn btn-primary" data-add-txn>New entry</button>
+        <div class="head-actions">
+          <button class="btn btn-outline" id="open-import">Import</button>
+          <button class="btn btn-primary" data-add-txn>New entry</button>
+        </div>
       </header>
 
       <div class="filter-row">
@@ -158,13 +171,75 @@
       <div id="txn-list"></div>
     </section>
 
+    <!-- ---- Plan ---- -->
+    <section id="view-plan" class="view page hidden">
+      <header class="view-header"><h1>Plan</h1></header>
+      <div class="columns">
+        <div class="block">
+          <div class="block-head"><h2>Budgets this month</h2><div class="head-actions"><button class="btn-link" data-new="budget">Add</button></div></div>
+          <div id="budgets-list"></div>
+        </div>
+        <div class="block">
+          <div class="block-head"><h2>Accounts</h2><div class="head-actions"><button class="btn-link hidden" id="add-transfer">Transfer</button><button class="btn-link" data-new="account">Add</button></div></div>
+          <div id="accounts-list"></div>
+        </div>
+        <div class="block">
+          <div class="block-head"><h2>Recurring entries</h2><div class="head-actions"><button class="btn-link" data-new="recurring">Add</button></div></div>
+          <div id="recurring-list"></div>
+        </div>
+        <div class="block">
+          <div class="block-head"><h2>Savings goals</h2><div class="head-actions"><button class="btn-link" data-new="goal">Add</button></div></div>
+          <div id="goals-list"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- ---- Loans ---- -->
     <section id="view-loans" class="view page hidden">
       <header class="view-header">
-        <h1>Lent out</h1>
+        <h1>Loans</h1>
         <button class="btn btn-primary" id="open-add-loan">New loan</button>
       </header>
+      <div class="filter-row">
+        <div class="segmented" id="loan-direction" role="group" aria-label="Loans to show">
+          <button class="seg-btn active" data-direction="lent">Lent out</button>
+          <button class="seg-btn" data-direction="borrowed">I owe</button>
+        </div>
+      </div>
       <div id="loans-list" class="loans-list"></div>
+    </section>
+
+    <!-- ---- Reports ---- -->
+    <section id="view-reports" class="view page hidden">
+      <header class="view-header"><h1>Reports</h1></header>
+      <div class="filter-row">
+        <select id="report-period" aria-label="Period">
+          <option value="year">This year</option>
+          <option value="twelve">Last 12 months</option>
+          <option value="month">This month</option>
+          <option value="last">Last month</option>
+          <option value="lastyear">Last year</option>
+        </select>
+        <button class="btn btn-outline" id="print-report">Print or save PDF</button>
+        <a class="btn btn-outline" id="export-entries" href="/api/export/entries.csv" download>Entries for Excel</a>
+        <a class="btn btn-outline" id="export-loans" href="/api/export/loans.csv" download>Loans for Excel</a>
+      </div>
+      <dl id="report-summary" class="report-summary block"></dl>
+      <div id="report-charts" class="columns">
+        <div class="block">
+          <div class="chart-head"><h2>Month by month</h2><p class="legend"><span class="key in"></span>Money in <span class="key out"></span>Money out</p></div>
+          <div id="report-chart" class="flow-chart"></div>
+        </div>
+        <div class="block">
+          <div class="chart-head"><h2>Spending on</h2><select id="report-category" aria-label="Category"></select></div>
+          <div id="report-trend" class="flow-chart"></div>
+        </div>
+      </div>
+      <div class="columns">
+        <div class="block"><h2>Spending by category</h2><div id="report-expenses"></div></div>
+        <div class="block"><h2>Income by category</h2><div id="report-income"></div></div>
+      </div>
+      <div id="report-months-block" class="block"><h2>All months</h2><div id="report-months"></div></div>
     </section>
 
     <!-- ---- Account ---- -->
@@ -193,6 +268,26 @@
           </form>
         </div>
 
+        <div id="reminders-panel" class="block">
+          <h2>Payment reminders</h2>
+          <p id="push-status" class="hint"></p>
+          <div class="actions">
+            <button class="btn btn-primary" id="push-toggle">Turn on</button>
+            <button class="btn btn-outline hidden" id="push-test">Send a test</button>
+          </div>
+        </div>
+
+        <div id="categories-panel" class="block">
+          <h2>My categories</h2>
+          <form id="category-form" class="inline-form">
+            <input type="text" id="category-name" aria-label="New category" placeholder="New category" maxlength="60" required>
+            <select id="category-type" aria-label="Type"><option value="expense">Expense</option><option value="income">Income</option></select>
+            <button type="submit" class="btn btn-primary">Add</button>
+          </form>
+          <p id="category-error" class="form-error hidden" role="alert"></p>
+          <div id="categories-list"></div>
+        </div>
+
         <div id="admin-panel" class="block hidden">
           <h2>People</h2>
           <p class="hint">Each person only sees their own entries and loans. Add them here, hand over the temporary password, and they choose their own at first login.</p>
@@ -215,8 +310,14 @@
     <button class="bnav-btn" data-view="transactions">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Entries
     </button>
+    <button class="bnav-btn" data-view="plan">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Plan
+    </button>
     <button class="bnav-btn" data-view="loans">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>Lent out
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>Loans
+    </button>
+    <button class="bnav-btn" data-view="reports">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM10 12h5M10 16h5"/></svg>Reports
     </button>
     <button class="bnav-btn" data-view="account">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>Account
@@ -243,6 +344,7 @@
     </div>
     <form id="txn-form" class="form">
       <input type="hidden" id="txn-id">
+      <p id="txn-linked" class="hint hidden">This interest comes from a loan payment. To change the amount or date, change the payment on the Loans page.</p>
       <div class="segmented full" id="txn-form-type" role="group" aria-label="Type">
         <button type="button" class="seg-btn active" data-type="expense">Expense</button>
         <button type="button" class="seg-btn" data-type="income">Income</button>
@@ -259,46 +361,20 @@
           <input type="date" id="txn-date" required>
         </div>
       </div>
+      <div id="txn-account-field">
+        <label for="txn-account">Account</label>
+        <select id="txn-account"></select>
+      </div>
       <label for="txn-note">Note (optional)</label>
       <input type="text" id="txn-note" placeholder="What was this for?">
+      <p id="receipt-current" class="receipt-current hidden"><a id="receipt-view" href="#" target="_blank" rel="noopener">View receipt</a><button type="button" class="btn-link danger" id="receipt-remove">Remove receipt</button></p>
+      <label for="txn-receipt" id="receipt-label">Receipt photo (optional)</label>
+      <input type="file" id="txn-receipt" accept="image/*">
       <div class="modal-actions">
         <button type="button" class="btn btn-danger" id="txn-delete-btn" hidden>Delete</button>
         <button type="submit" class="btn btn-primary">Save entry</button>
       </div>
       <p id="txn-form-error" class="form-error hidden" role="alert"></p>
-    </form>
-  </div>
-</div>
-
-<!-- ===== Modal: add loan ===== -->
-<div id="loan-modal" class="modal-backdrop hidden">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="loan-modal-title">
-    <div class="modal-head">
-      <h2 id="loan-modal-title">New loan</h2>
-      <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    </div>
-    <form id="loan-form" class="form">
-      <label for="loan-borrower">Borrower's name</label>
-      <input type="text" id="loan-borrower" required placeholder="Who did you lend to?">
-      <label for="loan-principal">Principal (Rs)</label>
-      <input type="number" id="loan-principal" class="input-amount" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00">
-      <div class="field-pair">
-        <div>
-          <label for="loan-rate">Interest per year (%)</label>
-          <input type="number" id="loan-rate" inputmode="decimal" step="0.01" min="0" value="0">
-        </div>
-        <div>
-          <label for="loan-date">Date lent</label>
-          <input type="date" id="loan-date" required>
-        </div>
-      </div>
-      <p class="hint">Simple interest: principal × rate × time. Leave 0 for an interest-free loan.</p>
-      <label for="loan-notes">Notes (optional)</label>
-      <input type="text" id="loan-notes" placeholder="Reason, agreement terms, etc.">
-      <div class="modal-actions">
-        <button type="submit" class="btn btn-primary">Record loan</button>
-      </div>
-      <p id="loan-form-error" class="form-error hidden" role="alert"></p>
     </form>
   </div>
 </div>
@@ -311,6 +387,56 @@
       <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div id="loan-detail-body"></div>
+  </div>
+</div>
+
+<!-- ===== Modal: small forms (filled in by App.form) ===== -->
+<div id="form-modal" class="modal-backdrop hidden">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="form-title">
+    <div class="modal-head"><h2 id="form-title"></h2><button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <form id="small-form" class="form">
+      <div id="form-fields"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-danger" id="form-delete" hidden>Delete</button>
+        <button type="submit" class="btn btn-primary" id="form-save">Save</button>
+      </div>
+      <p id="form-error" class="form-error hidden" role="alert"></p>
+    </form>
+  </div>
+</div>
+
+<!-- ===== Modal: import a bank statement ===== -->
+<div id="import-modal" class="modal-backdrop hidden">
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div class="modal-head"><h2 id="import-title">Import a bank statement</h2><button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="form">
+      <p class="hint">Download your statement from your bank as a CSV file, then choose it here. Nothing is added until you press Import.</p>
+      <label for="import-file">CSV file</label>
+      <input type="file" id="import-file" accept=".csv,text/csv,text/plain">
+      <p id="import-error" class="form-error hidden" role="alert"></p>
+      <div id="import-setup" class="hidden">
+        <div id="import-columns">
+          <div class="field-pair">
+            <div><label for="imp-date">Date column</label><select id="imp-date"></select></div>
+            <div><label for="imp-order">Date order</label><select id="imp-order"><option value="dmy">Day first</option><option value="mdy">Month first</option></select></div>
+          </div>
+          <label for="imp-note">Description column</label><select id="imp-note"></select>
+          <div class="field-pair">
+            <div><label for="imp-out">Money out column</label><select id="imp-out"></select></div>
+            <div><label for="imp-in">Money in column</label><select id="imp-in"></select></div>
+          </div>
+          <div id="imp-sign-field"><label for="imp-sign">Spending is shown as</label><select id="imp-sign"><option value="minus">Minus amounts</option><option value="plus">Plus amounts (some cards)</option></select></div>
+        </div>
+        <div class="field-pair">
+          <div><label for="imp-cat-out">Category for spending</label><select id="imp-cat-out"></select></div>
+          <div><label for="imp-cat-in">Category for income</label><select id="imp-cat-in"></select></div>
+        </div>
+        <p class="hint">Descriptions you have used before keep the category you gave them.</p>
+        <label for="imp-account">Account</label><select id="imp-account"></select>
+        <div id="import-preview"></div>
+        <div class="modal-actions"><button type="button" class="btn btn-primary" id="import-go">Import</button></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -329,9 +455,21 @@
   </div>
 </div>
 
+<!-- ===== Printed statements and reports (hidden on screen) ===== -->
+<div id="print-page">
+  <img src="/brand/logo.png" width="840" height="146" alt="Anovex Finance">
+  <div id="print-body"></div>
+  <p class="print-foot">&copy; <span data-year></span> <span data-brand="company">Anovex Technologies</span>. All rights reserved.</p>
+</div>
+
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/brand.js?v=6"></script>
-<script src="/js/app.js?v=6"></script>
+<script src="/js/brand.js?v=7"></script>
+<script src="/js/app.js?v=7"></script>
+<script src="/js/loans.js?v=7"></script>
+<script src="/js/plan.js?v=7"></script>
+<script src="/js/reports.js?v=7"></script>
+<script src="/js/import.js?v=7"></script>
+<script src="/js/reminders.js?v=7"></script>
 </body>
 </html>
