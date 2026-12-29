@@ -1,6 +1,6 @@
 /* Anovex Finance colour scheme: every colour in the app is defined here.
    Names, domain and tagline live in /js/brand.js. */
-:root, [data-ui=classic] {
+:root {
   color-scheme: light dark;
 
   /* Brand */
@@ -36,7 +36,7 @@
   --danger: #C3261F;
 }
 @media (prefers-color-scheme: dark) {
-  :root, [data-ui=classic] {
+  :root {
     --bg: #0B1A2B;
     --card: #12263D;
     --ink: #EEF3F8;
@@ -52,27 +52,4 @@
     --out: #E76624;
     --danger: #FF8E85;
   }
-}
-
-/* ---------- Colours of the design templates (layout and shapes are in templates.css) ----------
-   Every template sets the full list, so its preview on the Account page shows its own colours. */
-@media screen {
-  /* Workspace: slate and blue */
-  [data-ui=workspace] { --bg: #EEF1F6; --card: #FFFFFF; --ink: #1A2233; --muted: #566178; --muted-strong: #4D586E; --line: #D3DAE6; --fill: #F3F6FA; --band: #E6ECF6; --tint: #E1EAFD; --action: #2457D6; --on-action: #FFFFFF; --accent: #2457D6; --on-accent: #FFFFFF; --link: #1F4DBF; --panel: #16202F; --on-panel: #FFFFFF; --panel-muted: #AEBBD0; --bar: #16202F; --in: #2457D6; --out: #B8530A; --danger: #B42318; }
-  /* Focus: soft violet and rose */
-  [data-ui=focus] { --bg: #F1ECF9; --card: #FFFFFF; --ink: #2B2140; --muted: #6B6080; --muted-strong: #5F5475; --line: #DFD6EE; --fill: #F6F2FC; --tint: #E6DCF9; --tint-out: #FCE3E9; --action: #5B3A9E; --on-action: #FFFFFF; --accent: #6A45B8; --on-accent: #FFFFFF; --link: #5B3A9E; --panel: #5B3A9E; --on-panel: #FFFFFF; --panel-muted: #DCCFF5; --bar: #F1ECF9; --in: #6A45B8; --out: #D9476B; --danger: #B3213F; }
-  /* Ledger: pale green account paper, blue and red ink */
-  [data-ui=ledger] { --bg: #F1F6EF; --card: #FAFCF8; --ink: #1B2A24; --muted: #55665C; --muted-strong: #4D5E54; --line: #BFD1C3; --fill: #E4EDE2; --tint: #DEEADD; --action: #1E4D3B; --on-action: #FFFFFF; --accent: #2B7A5C; --on-accent: #FFFFFF; --link: #1E5C46; --panel: #1E4D3B; --on-panel: #FFFFFF; --panel-muted: #C2D8CB; --bar: #FAFCF8; --in: #1F5FA8; --out: #B93A2B; --danger: #A8261B; }
-  /* Compact: black and amber, always dark */
-  [data-ui=compact] { color-scheme: dark; --bg: #0C0F13; --card: #14181E; --ink: #E6EAF0; --muted: #98A3B3; --muted-strong: #98A3B3; --line: #2C343F; --fill: #1C222A; --tint: #2B2615; --action: #F2B134; --on-action: #14181E; --accent: #F2B134; --on-accent: #14181E; --link: #F2B134; --panel: #1C222A; --on-panel: #E6EAF0; --panel-muted: #98A3B3; --bar: #14181E; --in: #5CC8E8; --out: #F58B4C; --danger: #FF7D73; }
-}
-@media screen and (prefers-color-scheme: dark) {
-  [data-ui=workspace] { --bg: #0D131D; --card: #151E2B; --ink: #E9EEF7; --muted: #A2AFC4; --muted-strong: #A2AFC4; --line: #2B3850; --fill: #1B2636; --band: #1F2C41; --tint: #1D3159; --action: #7BA3FF; --on-action: #0D131D; --accent: #7BA3FF; --on-accent: #0D131D; --link: #8FB1FF; --panel: #1B2942; --bar: #0A0F17; --in: #7BA3FF; --out: #F59A52; --danger: #FF8E85; }
-  [data-ui=focus] { --bg: #171222; --card: #221B33; --ink: #F1ECFA; --muted: #B5A9CC; --muted-strong: #B5A9CC; --line: #3A2F54; --fill: #2C2342; --tint: #3F3068; --tint-out: #542A3C; --action: #B99CF5; --on-action: #171222; --accent: #B99CF5; --on-accent: #171222; --link: #C4ABF8; --panel: #3A2C60; --bar: #171222; --in: #B99CF5; --out: #FF8FA6; --danger: #FF8E9A; }
-  [data-ui=ledger] { --bg: #101A15; --card: #17241D; --ink: #E8F0E9; --muted: #A5B8AA; --muted-strong: #A5B8AA; --line: #33493C; --fill: #203128; --tint: #1E3A2C; --action: #8FCBAA; --on-action: #101A15; --accent: #6DB591; --on-accent: #101A15; --link: #8FCBAA; --panel: #1F3D2F; --bar: #17241D; --in: #7DB3EE; --out: #F0806F; --danger: #FF8E85; }
-}
-@media screen {
-  /* Here the balance sits on the page instead of on a dark panel */
-  [data-ui=workspace] .hero-balance { --panel: var(--card); --on-panel: var(--ink); --panel-muted: var(--muted); }
-  [data-ui=focus] .hero-balance, [data-ui=ledger] .hero-balance { --panel: transparent; --on-panel: var(--ink); --panel-muted: var(--muted-strong); }
 }
