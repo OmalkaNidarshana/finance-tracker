@@ -113,8 +113,7 @@ input::placeholder { color: var(--muted-strong); }
 .nav-tab:hover { color: var(--ink); }
 .nav-tab.active { background: var(--tint); color: var(--ink); }
 .bottom-nav { display: none; }
-.app.locked :is(.nav-tab, .bnav-btn):not([data-view="account"]),
-.app.locked :is(.top-add, .bnav-add) { display: none; }
+.app.locked :is(.nav-tab, .bnav-btn):not([data-view="account"]) { display: none; }
 
 /* ===================== Cards ===================== */
 .hero-chart, .block, .owed, #txn-list, .loan-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
@@ -282,8 +281,8 @@ input::placeholder { color: var(--muted-strong); }
   .footer-about { display: block; }
   body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   body:has(#app.hidden) { padding-bottom: 0; }
-  .topnav, .top-add { display: none; }
-  .topbar { position: static; }
+  .topnav { display: none; }
+  .topbar { position: static; justify-content: space-between; gap: 12px; }
   .hero, .columns, .owed { grid-template-columns: minmax(0, 1fr); }
   .hero { min-height: 0; }
   #view-dashboard { gap: 14px; padding-top: 14px; }
@@ -303,7 +302,6 @@ input::placeholder { color: var(--muted-strong); }
   .bnav-btn { flex: 1; display: grid; justify-items: center; gap: 2px; min-height: 52px; padding: 4px 0; border: 0; background: none; font-size: 13px; font-weight: 600; color: var(--muted); }
   .bnav-btn.active { color: var(--ink); }
   .bnav-btn.active svg { stroke-width: 3; }
-  .bnav-add { flex: none; display: grid; place-items: center; width: 56px; height: 56px; margin-inline: 4px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); }
   .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
 
   .login { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
@@ -314,6 +312,7 @@ input::placeholder { color: var(--muted-strong); }
   .login-side h1 { margin-top: 32px; }
 }
 @media (max-width: 360px) {
+  .topbar .logo img { height: 28px; }
   .cat-top { flex-wrap: wrap; gap: 0 12px; }
   .month-picker h1 { font-size: 19px; }
 }

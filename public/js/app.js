@@ -116,7 +116,7 @@
     try { await api('/api/logout', { method: 'POST' }); } catch (e) { /* already signed out */ }
     showLogin();
   }
-  $('#account-logout').addEventListener('click', logout);
+  $('#logout-btn').addEventListener('click', logout);
 
   // ---------------- Navigation ----------------
   function setView(view) {
@@ -397,7 +397,7 @@
   });
   $$('[data-add-txn]').forEach(btn => btn.addEventListener('click', () => openTxnModal(null)));
 
-  // Entries can be added from any page, so only reload the lists that show them.
+  // Entries can be opened from Overview or Entries: reload whichever is showing.
   function refreshEntries() {
     if (state.view === 'dashboard') loadDashboard();
     if (state.view === 'transactions') loadTransactions();

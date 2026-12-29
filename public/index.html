@@ -27,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap" rel="stylesheet">
 <!-- When the frontend changes, bump ?v= here and in sw.js together -->
-<link rel="stylesheet" href="/css/brand.css?v=5">
-<link rel="stylesheet" href="/css/style.css?v=5">
+<link rel="stylesheet" href="/css/brand.css?v=6">
+<link rel="stylesheet" href="/css/style.css?v=6">
 </head>
 <body>
 
@@ -73,7 +73,7 @@
       <button class="nav-tab" data-view="loans">Lent out</button>
       <button class="nav-tab" data-view="account">Account</button>
     </nav>
-    <button class="btn btn-primary top-add" data-add-txn>New entry</button>
+    <button class="btn btn-outline" id="logout-btn">Log out</button>
   </header>
 
   <main>
@@ -141,6 +141,7 @@
     <section id="view-transactions" class="view page hidden">
       <header class="view-header">
         <h1>Entries</h1>
+        <button class="btn btn-primary" data-add-txn>New entry</button>
       </header>
 
       <div class="filter-row">
@@ -170,7 +171,6 @@
     <section id="view-account" class="view page hidden">
       <header class="view-header">
         <h1>Account</h1>
-        <button class="btn btn-outline" id="account-logout">Log out</button>
       </header>
 
       <div id="must-change-banner" class="notice hidden">
@@ -214,9 +214,6 @@
     </button>
     <button class="bnav-btn" data-view="transactions">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Entries
-    </button>
-    <button class="bnav-add" data-add-txn aria-label="New entry">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>
     <button class="bnav-btn" data-view="loans">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>Lent out
@@ -334,7 +331,7 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/brand.js?v=5"></script>
-<script src="/js/app.js?v=5"></script>
+<script src="/js/brand.js?v=6"></script>
+<script src="/js/app.js?v=6"></script>
 </body>
 </html>
