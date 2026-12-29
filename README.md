@@ -35,6 +35,8 @@ desktop. One Node.js process, one SQLite file — nothing else to configure.
 - **Payment reminders** — notifications on phone or computer 3 days before a
   payment, on the day, and weekly while it is late. These need the site to run
   on HTTPS; on iPhone, add the app to the Home Screen first.
+- **Five designs** — Classic, Workspace, Focus, Ledger and Compact, chosen per
+  device on the Account page, with a bar to compare them while using the app.
 - **Installable PWA** — "Add to Home Screen" on iOS/Android for a full-screen,
   app-like experience with offline caching of the shell.
 
@@ -81,6 +83,8 @@ finance-tracker/
 │   ├── index.html
 │   ├── css/brand.css     Colour scheme (light and dark)
 │   ├── css/style.css     Layout and components
+│   ├── css/templates.css Layouts of the other designs
+│   ├── js/design.js      List of designs and the picker
 │   ├── brand/            Logo and symbol, light and dark versions
 │   ├── js/brand.js       App name, company, domain, tagline
 │   ├── js/app.js

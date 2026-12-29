@@ -53,3 +53,26 @@
     --danger: #FF8E85;
   }
 }
+
+/* ---------- Colours of the design templates (layouts are in templates.css) ---------- */
+/* Workspace and Focus: the balance sits on the page instead of on a dark panel */
+[data-ui=workspace] .hero-balance { --panel: var(--card); --on-panel: var(--ink); --panel-muted: var(--muted); }
+[data-ui=focus] .hero-balance { --panel: transparent; --on-panel: var(--ink); --panel-muted: var(--muted-strong); }
+
+/* Ledger: pale green account paper with blue and red ink */
+@media screen {
+  [data-ui=ledger] {
+    --bg: #F1F6EF; --card: #FAFCF8; --ink: #1B2A24; --muted: #55665C; --muted-strong: #4D5E54; --line: #BFD1C3; --fill: #E4EDE2; --tint: #DEEADD;
+    --action: #1E4D3B; --on-action: #FFFFFF; --accent: #2B7A5C; --on-accent: #FFFFFF; --link: #1E5C46;
+    --panel: #1E4D3B; --on-panel: #FFFFFF; --panel-muted: #C2D8CB;
+    --in: #1F5FA8; --out: #B93A2B; --danger: #A8261B;
+  }
+  [data-ui=ledger] .hero-balance { --on-panel: var(--ink); --panel-muted: var(--muted-strong); }
+}
+@media screen and (prefers-color-scheme: dark) {
+  [data-ui=ledger] {
+    --bg: #101A15; --card: #17241D; --ink: #E8F0E9; --muted: #A5B8AA; --muted-strong: #A5B8AA; --line: #33493C; --fill: #203128; --tint: #1E3A2C;
+    --action: #8FCBAA; --on-action: #101A15; --accent: #6DB591; --on-accent: #101A15; --link: #8FCBAA;
+    --panel: #1F3D2F; --in: #7DB3EE; --out: #F0806F; --danger: #FF8E85;
+  }
+}
