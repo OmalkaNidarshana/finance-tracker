@@ -25,8 +25,10 @@
     <h1>Ledger</h1>
     <p class="login-sub">Your books, kept simply.</p>
     <form id="login-form">
+      <label for="login-username">Username</label>
+      <input type="text" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
       <label for="login-password">Password</label>
-      <input type="password" id="login-password" autocomplete="current-password" required autofocus>
+      <input type="password" id="login-password" autocomplete="current-password" required>
       <button type="submit" class="btn btn-primary btn-block">Open the ledger</button>
       <p id="login-error" class="form-error hidden"></p>
     </form>
@@ -45,6 +47,7 @@
       <button class="nav-tab active" data-view="dashboard"><span class="tab-index">01</span>Dashboard</button>
       <button class="nav-tab" data-view="transactions"><span class="tab-index">02</span>Income &amp; Expenses</button>
       <button class="nav-tab" data-view="loans"><span class="tab-index">03</span>Money Lent Out</button>
+      <button class="nav-tab" data-view="account"><span class="tab-index">04</span>Account</button>
     </nav>
     <button id="logout-btn" class="spine-logout">Close the ledger</button>
   </aside>
@@ -142,6 +145,46 @@
       <div id="loans-list" class="loans-list"><p class="empty-note">No loans recorded yet.</p></div>
     </section>
 
+    <!-- ---- Account ---- -->
+    <section id="view-account" class="view hidden">
+      <header class="view-header">
+        <div>
+          <p class="eyebrow">04 — Your ledger</p>
+          <h1>Account</h1>
+        </div>
+        <button class="btn btn-ghost-neutral" id="account-logout">Log out</button>
+      </header>
+
+      <div id="must-change-banner" class="notice hidden">
+        You are using a temporary password. Choose a new one to continue.
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>Signed in as <span id="account-username" class="mono">—</span></h2></div>
+        <form id="pw-form" class="stack-form">
+          <label for="pw-current" id="pw-current-label">Current password</label>
+          <input type="password" id="pw-current" autocomplete="current-password" required>
+          <label for="pw-new">New password <span class="hint-inline">(at least 8 characters)</span></label>
+          <input type="password" id="pw-new" autocomplete="new-password" minlength="8" required>
+          <label for="pw-confirm">Repeat new password</label>
+          <input type="password" id="pw-confirm" autocomplete="new-password" minlength="8" required>
+          <button type="submit" class="btn btn-primary">Change password</button>
+          <p id="pw-error" class="form-error hidden"></p>
+        </form>
+      </div>
+
+      <div id="admin-panel" class="panel hidden">
+        <div class="panel-head"><h2>People who can use this ledger</h2></div>
+        <p class="field-hint" style="margin:0 0 14px;">Each person only ever sees their own entries and loans. You create the account and hand over the temporary password; they choose their own on first login.</p>
+        <form id="newuser-form" class="inline-form">
+          <input type="text" id="newuser-name" placeholder="New username (e.g. sara)" autocapitalize="none" spellcheck="false" required>
+          <button type="submit" class="btn btn-primary">Add person</button>
+        </form>
+        <p id="newuser-error" class="form-error hidden"></p>
+        <div id="users-list" class="users-list"></div>
+      </div>
+    </section>
+
   </main>
 
   <nav class="bottom-nav">
@@ -156,6 +199,10 @@
     <button class="bnav-btn" data-view="loans">
       <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
       <span>Loans</span>
+    </button>
+    <button class="bnav-btn" data-view="account">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg>
+      <span>Account</span>
     </button>
   </nav>
 </div>
@@ -234,6 +281,21 @@
       <button class="icon-btn modal-close" data-close>&times;</button>
     </div>
     <div id="loan-detail-body"></div>
+  </div>
+</div>
+
+<!-- ===== Modal: temporary password reveal ===== -->
+<div id="temp-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="temp-title">Temporary password</h2>
+      <button class="icon-btn modal-close" data-close>&times;</button>
+    </div>
+    <p class="field-hint" style="margin:0 0 12px;">Give this to <strong id="temp-user"></strong> now. It is shown only once and they must change it when they first log in.</p>
+    <div class="temp-box"><code id="temp-pw"></code></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary btn-block" id="temp-copy">Copy password</button>
+    </div>
   </div>
 </div>
 

@@ -295,7 +295,7 @@ button:focus-visible, .nav-tab:focus-visible, .seg-btn:focus-visible, a:focus-vi
 .ledger-rows { display: flex; flex-direction: column; }
 .ledger-row {
   display: grid;
-  grid-template-columns: 90px 1fr auto;
+  grid-template-columns: 108px minmax(0, 1fr) auto;
   gap: 14px;
   align-items: center;
   padding: 12px 4px;
@@ -429,6 +429,66 @@ button:focus-visible, .nav-tab:focus-visible, .seg-btn:focus-visible, a:focus-vi
 .repay-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--hairline); font-size: 13.5px; }
 .repay-row .r-date { color: var(--muted); font-family: var(--font-mono); font-size: 12px; }
 
+
+/* ===================== Account & people ===================== */
+.btn-ghost-neutral { background: transparent; color: var(--ink-soft); border: 1px solid var(--hairline-strong); }
+.btn-ghost-neutral:hover { background: rgba(0,0,0,0.05); }
+.notice {
+  background: var(--brass-soft);
+  border: 1px solid #E0CF9E;
+  color: var(--ink);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+.stack-form { display: flex; flex-direction: column; max-width: 380px; }
+.stack-form label { font-size: 12.5px; color: var(--muted); margin: 14px 0 5px; font-weight: 600; }
+.stack-form label:first-child { margin-top: 0; }
+.stack-form input, .inline-form input {
+  padding: 11px 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 4px;
+  font-size: 14.5px;
+  background: #fff;
+  color: var(--ink);
+  width: 100%;
+}
+.stack-form input:focus, .inline-form input:focus { outline: 2px solid var(--brass); outline-offset: 1px; }
+.stack-form .btn { margin-top: 20px; align-self: flex-start; }
+.hint-inline { font-weight: 400; color: var(--muted); }
+.inline-form { display: flex; gap: 10px; max-width: 460px; }
+.inline-form .btn { white-space: nowrap; }
+
+.users-list { margin-top: 18px; display: flex; flex-direction: column; }
+.user-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 2px; border-top: 1px solid var(--hairline); flex-wrap: wrap;
+}
+.user-row.is-disabled .user-name { text-decoration: line-through; color: var(--muted); }
+.user-name { font-weight: 600; font-size: 15px; }
+.user-meta { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.user-actions { display: flex; gap: 16px; align-items: center; }
+.tag {
+  display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  padding: 2px 8px; border-radius: 10px; background: var(--credit-bg); color: var(--credit); margin-left: 6px; vertical-align: middle;
+}
+.tag-off { background: var(--debit-bg); color: var(--debit); }
+.tag-wait { background: var(--brass-soft); color: var(--brass); }
+.btn-link { background: none; border: none; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--ledger-green); }
+.btn-link:hover { text-decoration: underline; }
+.btn-link.danger { color: var(--debit); }
+
+.temp-box {
+  background: var(--paper); border: 1px dashed var(--brass); border-radius: 4px;
+  padding: 16px; text-align: center;
+}
+.temp-box code { font-family: var(--font-mono); font-size: 22px; font-weight: 600; letter-spacing: 0.08em; color: var(--ledger-green-dark); user-select: all; }
+
+/* While on a temporary password, only the Account page is reachable */
+.app.locked .nav-tab:not([data-view="account"]),
+.app.locked .bnav-btn:not([data-view="account"]) { display: none; }
+
 /* ===================== Toast ===================== */
 .toast {
   position: fixed;
@@ -449,9 +509,18 @@ button:focus-visible, .nav-tab:focus-visible, .seg-btn:focus-visible, a:focus-vi
 
 /* ===================== Responsive ===================== */
 @media (max-width: 860px) {
-  .app { grid-template-columns: 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); }
   .spine { display: none; }
-  .content { padding: 20px 16px 90px; }
+  .content { padding: 20px 16px 90px; min-width: 0; }
+  .month-picker { font-size: 13px; }
+  .ledger-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "main amt" "date amt";
+    row-gap: 2px;
+  }
+  .ledger-row .row-main { grid-area: main; }
+  .ledger-row .row-date { grid-area: date; }
+  .ledger-row .row-amount { grid-area: amt; }
   .dash-grid { grid-template-columns: 1fr; }
   .tally-strip { grid-template-columns: 1fr; }
   .tally-cell { border-right: none; border-bottom: 1px dashed var(--hairline-strong); }

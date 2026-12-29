@@ -11,6 +11,7 @@
   let state = {
     view: 'dashboard',
     month: new Date().toISOString().slice(0, 7),
+    me: null,
     categories: [],
     txnFilter: { type: '' }
   };
@@ -23,11 +24,16 @@
       ...opts,
       body: opts.body ? JSON.stringify(opts.body) : undefined
     });
-    if (res.status === 401) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== '/api/login') {
       showLogin();
       throw new Error('Not authenticated');
     }
-    const data = await res.json().catch(() => ({}));
+    if (res.status === 403 && data.mustChangePassword) {
+      state.me = { ...(state.me || {}), mustChangePassword: true };
+      lockToAccount();
+      throw new Error(data.error);
+    }
     if (!res.ok) throw new Error(data.error || 'Request failed');
     return data;
   }
@@ -43,14 +49,16 @@
   // ---------------- Auth ----------------
   async function checkAuth() {
     try {
-      const { authed } = await api('/api/me');
-      if (authed) { showApp(); return true; }
+      const me = await api('/api/me');
+      if (me.authed) { state.me = me; showApp(); return true; }
     } catch (e) { /* ignore */ }
     showLogin();
     return false;
   }
 
   function showLogin() {
+    state.me = null;
+    $('#app').classList.remove('locked');
     $('#login-screen').classList.remove('hidden');
     $('#app').classList.add('hidden');
   }
@@ -58,18 +66,32 @@
   async function showApp() {
     $('#login-screen').classList.add('hidden');
     $('#app').classList.remove('hidden');
+    $('#account-username').textContent = state.me.username;
+    $('#admin-panel').classList.toggle('hidden', !state.me.isAdmin);
+    if (state.me.mustChangePassword) { lockToAccount(); return; }
+    $('#app').classList.remove('locked');
     await loadCategories();
     setView('dashboard');
   }
 
+  // A user with a temporary password can only see the Account page until they change it.
+  function lockToAccount() {
+    $('#app').classList.add('locked');
+    $('#must-change-banner').classList.remove('hidden');
+    $('#pw-current-label').textContent = 'Temporary password';
+    setView('account');
+  }
+
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const username = $('#login-username').value.trim();
     const password = $('#login-password').value;
     const errBox = $('#login-error');
     errBox.classList.add('hidden');
     try {
-      await api('/api/login', { method: 'POST', body: { password } });
+      await api('/api/login', { method: 'POST', body: { username, password } });
       $('#login-password').value = '';
+      state.me = await api('/api/me');
       showApp();
     } catch (err) {
       errBox.textContent = err.message || 'Login failed';
@@ -77,10 +99,12 @@
     }
   });
 
-  $('#logout-btn').addEventListener('click', async () => {
-    await api('/api/logout', { method: 'POST' });
+  async function logout() {
+    try { await api('/api/logout', { method: 'POST' }); } catch (e) { /* already signed out */ }
     showLogin();
-  });
+  }
+  $('#logout-btn').addEventListener('click', logout);
+  $('#account-logout').addEventListener('click', logout);
 
   // ---------------- Navigation ----------------
   function setView(view) {
@@ -92,6 +116,7 @@
     if (view === 'dashboard') loadDashboard();
     if (view === 'transactions') loadTransactions();
     if (view === 'loans') loadLoans();
+    if (view === 'account') loadAccount();
   }
   $$('.nav-tab, .bnav-btn').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
 
@@ -369,6 +394,108 @@
     }
     $('#loan-detail-modal').classList.remove('hidden');
   }
+
+  // ---------------- Account & people ----------------
+  async function loadAccount() {
+    $('#account-username').textContent = state.me ? state.me.username : '';
+    if (state.me && state.me.isAdmin && !state.me.mustChangePassword) loadUsers();
+  }
+
+  $('#pw-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = $('#pw-error');
+    errBox.classList.add('hidden');
+    const next = $('#pw-new').value;
+    if (next !== $('#pw-confirm').value) {
+      errBox.textContent = 'The two new passwords do not match';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    try {
+      await api('/api/me/password', { method: 'POST', body: { current: $('#pw-current').value, next } });
+      $('#pw-form').reset();
+      const wasLocked = state.me && state.me.mustChangePassword;
+      state.me = await api('/api/me');
+      $('#must-change-banner').classList.add('hidden');
+      $('#pw-current-label').textContent = 'Current password';
+      $('#app').classList.remove('locked');
+      toast('Password changed');
+      if (wasLocked) { await loadCategories(); setView('dashboard'); }
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
+  });
+
+  async function loadUsers() {
+    const users = await api('/api/admin/users');
+    const box = $('#users-list');
+    box.innerHTML = users.map(u => {
+      const isMe = state.me && u.username.toLowerCase() === state.me.username.toLowerCase();
+      const tags = [
+        u.is_admin ? '<span class="tag">Admin</span>' : '',
+        u.disabled ? '<span class="tag tag-off">Disabled</span>' : '',
+        u.must_change_password ? '<span class="tag tag-wait">Temp password</span>' : ''
+      ].join('');
+      const actions = isMe ? '<span class="field-hint">That\'s you</span>' : `
+        <button class="btn-link" data-act="reset" data-id="${u.id}" data-name="${escapeHtml(u.username)}">Reset password</button>
+        <button class="btn-link ${u.disabled ? '' : 'danger'}" data-act="${u.disabled ? 'enable' : 'disable'}" data-id="${u.id}" data-name="${escapeHtml(u.username)}">${u.disabled ? 'Enable' : 'Disable'}</button>`;
+      return `
+      <div class="user-row ${u.disabled ? 'is-disabled' : ''}">
+        <div class="user-main">
+          <span class="user-name">${escapeHtml(u.username)}</span> ${tags}
+          <div class="user-meta">${u.entries} entries · ${u.loans} loans</div>
+        </div>
+        <div class="user-actions">${actions}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function showTempPassword(username, pw, title) {
+    $('#temp-title').textContent = title;
+    $('#temp-user').textContent = username;
+    $('#temp-pw').textContent = pw;
+    $('#temp-modal').classList.remove('hidden');
+  }
+
+  $('#newuser-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = $('#newuser-error');
+    errBox.classList.add('hidden');
+    try {
+      const r = await api('/api/admin/users', { method: 'POST', body: { username: $('#newuser-name').value.trim() } });
+      $('#newuser-name').value = '';
+      showTempPassword(r.username, r.tempPassword, 'Account created');
+      loadUsers();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
+  });
+
+  $('#users-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const { act, id, name } = btn.dataset;
+    try {
+      if (act === 'reset') {
+        if (!confirm(`Reset ${name}'s password? They will be signed out everywhere.`)) return;
+        const r = await api(`/api/admin/users/${id}/reset`, { method: 'POST' });
+        showTempPassword(r.username, r.tempPassword, 'Password reset');
+      } else {
+        const disable = act === 'disable';
+        if (disable && !confirm(`Disable ${name}? They will be signed out and unable to log in. Their data is kept.`)) return;
+        await api(`/api/admin/users/${id}/disabled`, { method: 'POST', body: { disabled: disable } });
+        toast(disable ? `${name} disabled` : `${name} enabled`);
+      }
+      loadUsers();
+    } catch (err) { toast(err.message); }
+  });
+
+  $('#temp-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#temp-pw').textContent); toast('Copied'); }
+    catch (e) { toast('Select the password and copy it manually'); }
+  });
 
   // ---------------- Modal helpers ----------------
   function closeModals() {
