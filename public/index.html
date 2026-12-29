@@ -27,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap" rel="stylesheet">
 <!-- When the frontend changes, bump ?v= here and in sw.js together -->
-<link rel="stylesheet" href="/css/brand.css?v=4">
-<link rel="stylesheet" href="/css/style.css?v=4">
+<link rel="stylesheet" href="/css/brand.css?v=5">
+<link rel="stylesheet" href="/css/style.css?v=5">
 </head>
 <body>
 
@@ -53,7 +53,6 @@
       <button type="submit" class="btn btn-primary btn-block">Log in</button>
       <p id="login-error" class="form-error hidden" role="alert"></p>
     </form>
-    <footer class="footer">&copy; <span data-year></span> <span data-brand="company">Anovex Technologies</span>. All rights reserved.</footer>
   </div>
 </div>
 
@@ -209,8 +208,6 @@
 
   </main>
 
-  <footer class="footer">&copy; <span data-year></span> <span data-brand="company">Anovex Technologies</span>. All rights reserved.</footer>
-
   <nav class="bottom-nav" aria-label="Main">
     <button class="bnav-btn" data-view="dashboard">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Overview
@@ -229,6 +226,16 @@
     </button>
   </nav>
 </div>
+
+<!-- ===== Footer: shared by the login screen and the app ===== -->
+<footer class="footer">
+  <p>&copy; <span data-year></span> <span data-brand="company">Anovex Technologies</span>. All rights reserved.</p>
+  <p class="footer-about" data-brand="companyAbout">AI-powered enterprise solutions: ERP, GovTech, automation and analytics</p>
+  <p class="footer-links">
+    <a data-brand="companySite" data-href="companyUrl" href="http://anovextechnologies.com" target="_blank" rel="noopener">anovextechnologies.com</a>
+    <a data-brand="companyEmail" data-href="companyMailto" href="mailto:info@anovextechnologies.net">info@anovextechnologies.net</a>
+  </p>
+</footer>
 
 <!-- ===== Modal: add/edit transaction ===== -->
 <div id="txn-modal" class="modal-backdrop hidden">
@@ -327,7 +334,7 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/brand.js?v=4"></script>
-<script src="/js/app.js?v=4"></script>
+<script src="/js/brand.js?v=5"></script>
+<script src="/js/app.js?v=5"></script>
 </body>
 </html>
