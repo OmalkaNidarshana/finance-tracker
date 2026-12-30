@@ -22,7 +22,7 @@ desktop. One Node.js process, one SQLite file — nothing else to configure.
   a temporary password; the person must choose their own at first login.
   People can also sign up themselves once email is set up (see below). The admin can reset a password or disable a
   person (their data is kept).
-- **Subscription plans** — Free (20 records a month), Starter ($5, 200), Plus
+- **Subscription plans** — Free (20 records in total), Starter ($5, 200), Plus
   ($15, 500) and Unlimited ($25). Prices and limits are in `lib/plans.js`.
 - **Plan** — monthly budgets with warnings, accounts (cash, bank, card) with
   transfers, recurring entries that add themselves, and savings goals.
@@ -103,8 +103,9 @@ older database. Your own data is not touched.
 
 - **What counts:** every income or expense entry added, including imported ones.
   Deleting one does not give the record back. Recurring and loan interest
-  entries count but are never refused. The month starts on the 1st on Free, and
-  on the day the plan began on a paid plan.
+  entries count but are never refused. The limit is a
+  total: it never starts again, and records already used carry over when the
+  plan changes. Paid plans are still priced per month.
 - **Who is limited:** people added from now on start on Free. The admin, and
   everyone who had an account before subscriptions, are unlimited.
 - **Payments are not connected yet:** the admin sets a person's plan, and

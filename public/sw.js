@@ -1,7 +1,7 @@
-const CACHE = 'anovex-v13'; // bump this whenever the frontend changes so phones drop the old copy
+const CACHE = 'anovex-v14'; // bump this whenever the frontend changes so phones drop the old copy
 const SHELL = [
-  '/', '/css/brand.css?v=13', '/css/style.css?v=13', '/js/brand.js?v=13', '/js/app.js?v=13',
-  '/js/loans.js?v=13', '/js/plan.js?v=13', '/js/reports.js?v=13', '/js/import.js?v=13', '/js/reminders.js?v=13', '/js/subscription.js?v=13', '/manifest.json',
+  '/', '/css/brand.css?v=14', '/css/style.css?v=14', '/js/brand.js?v=14', '/js/app.js?v=14',
+  '/js/loans.js?v=14', '/js/plan.js?v=14', '/js/reports.js?v=14', '/js/import.js?v=14', '/js/reminders.js?v=14', '/js/subscription.js?v=14', '/manifest.json',
   '/brand/logo.png', '/brand/logo-dark.png', '/brand/symbol.png', '/brand/symbol-dark.png'
 ];
 

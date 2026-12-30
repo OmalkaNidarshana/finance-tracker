@@ -213,7 +213,7 @@
     $('#alerts-list').innerHTML = alerts.map(a => {
       if (a.kind === 'plan') {
         const left = Math.max(0, a.limit - a.used);
-        return `<button class="entry" data-view="account"><span><span class="entry-title">${left ? `${left} ${left === 1 ? 'record' : 'records'} left on your ${a.name} plan` : `No records left on your ${a.name} plan`}</span><span class="entry-sub ${left ? '' : 'late'}">Starts again ${formatDate(a.date)}</span></span><span class="plan-value">${a.used} of ${a.limit}</span></button>`;
+        return `<button class="entry" data-view="account"><span><span class="entry-title">${left ? `${left} ${left === 1 ? 'record' : 'records'} left on your ${a.name} plan` : `No records left on your ${a.name} plan`}</span><span class="entry-sub ${left ? '' : 'late'}">${left ? 'Upgrade when you need more' : 'Upgrade to add more'}</span></span><span class="plan-value">${a.used} of ${a.limit}</span></button>`;
       }
       const loan = a.kind === 'loan';
       const over = !loan && a.spent > a.amount;
@@ -627,7 +627,7 @@
       <div class="user-row ${u.disabled ? 'is-disabled' : ''}">
         <div>
           <span class="user-name">${escapeHtml(u.username)}</span> ${tags}
-          <div class="user-meta">${u.email ? `${escapeHtml(u.email)} · ` : ''}${u.entries} entries · ${u.loans} loans${u.is_admin ? '' : ` · ${u.plan.used}${u.plan.limit === null ? '' : ` of ${u.plan.limit}`} records this month${u.plan.until ? `, until ${formatDate(u.plan.until)}` : ''}`}</div>
+          <div class="user-meta">${u.email ? `${escapeHtml(u.email)} · ` : ''}${u.entries} entries · ${u.loans} loans${u.is_admin ? '' : ` · ${u.plan.used}${u.plan.limit === null ? '' : ` of ${u.plan.limit}`} records used${u.plan.until ? `, until ${formatDate(u.plan.until)}` : ''}`}</div>
         </div>
         <div class="user-actions">${actions}</div>
       </div>`;

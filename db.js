@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 db.exec(`
 CREATE TABLE IF NOT EXISTS usage (
   user_id INTEGER NOT NULL REFERENCES users(id),
-  period_start TEXT NOT NULL,                -- first day of the month being counted
+  period_start TEXT NOT NULL,                -- first day of the month the records were added in
   used INTEGER NOT NULL DEFAULT 0,           -- records added, including ones deleted since
   PRIMARY KEY (user_id, period_start)
 );

@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const { $, api, form, toast, escapeHtml, formatDate, openModal, state, showLogin } = window.App;
-  const limitText = (p) => (p.limit === null ? 'Unlimited records' : `${p.limit} records a month`);
+  const limitText = (p) => (p.limit === null ? 'Unlimited records' : `${p.limit} records in total`);
 
   // ---------------- Plan and usage (Account page) ----------------
   let mine = null;
@@ -11,10 +11,10 @@
     const pct = mine.limit === null ? 0 : Math.min(100, Math.round((mine.used / mine.limit) * 100));
     $('#plan-info').innerHTML = `
       <p class="plan-name">${mine.name}<span>${mine.price ? `$${mine.price} a month` : mine.id === 'free' ? '$0' : ''}</span></p>
-      ${mine.limit === null ? `<p class="hint">Unlimited records. ${mine.used} added this month.</p>` : `
+      ${mine.limit === null ? `<p class="hint">Unlimited records. ${mine.used} added so far.</p>` : `
       <span class="progress ${pct >= 100 ? 'over' : pct >= 80 ? 'near' : ''}"><i style="width:${pct}%"></i></span>
       <p><strong>${mine.used} of ${mine.limit}</strong> records used, ${mine.left} left</p>
-      <p class="hint">Starts again on ${formatDate(mine.resets)}. Each income or expense entry is one record. Loans and budgets do not count, and deleting an entry does not give its record back.</p>`}
+      <p class="hint">This is a total and does not start again each month. Upgrade to add more. Each income or expense entry is one record. Loans and budgets do not count, and deleting an entry does not give its record back.</p>`}
       ${mine.until ? `<p class="hint">Your plan runs until ${formatDate(mine.until)}.</p>` : ''}`;
     $('#open-plans').classList.toggle('hidden', state.me.isAdmin);
   }
@@ -62,7 +62,7 @@
     fields: [
       { id: 'username', label: 'Username', autocomplete: 'username', required: true },
       { id: 'email', label: 'Email', type: 'email', autocomplete: 'email', required: true },
-      newPassword, { ...repeat, hint: 'The Free plan has 20 records a month. No card needed. By creating an account you agree to the <a href="/terms.html" target="_blank">terms</a> and <a href="/privacy.html" target="_blank">privacy policy</a>.' }
+      newPassword, { ...repeat, hint: 'The Free plan has 20 records in total. No card needed. By creating an account you agree to the <a href="/terms.html" target="_blank">terms</a> and <a href="/privacy.html" target="_blank">privacy policy</a>.' }
     ],
     onSubmit: async (v) => {
       same(v);
