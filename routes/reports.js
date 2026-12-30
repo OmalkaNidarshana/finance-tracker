@@ -3,6 +3,7 @@ const express = require('express');
 const db = require('../db');
 const { isDate, isMonth, today } = require('../lib/dates');
 const { accountId } = require('./plan');
+const plans = require('../lib/plans');
 const { loansOf } = require('./loans');
 
 // Text starting with = + - @ could run as a formula when the file is opened in Excel.
@@ -94,7 +95,10 @@ function register(app, requireAuth) {
     const account = accountId(req.body.account_id, req.user.id);
     if (account === undefined) return res.status(400).json({ error: 'Choose one of your accounts' });
     const add = db.prepare('INSERT INTO transactions (user_id, type, category, amount, txn_date, note, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    db.transaction(() => rows.forEach((r) => add.run(req.user.id, r.type, r.category, r.amount, r.txn_date, r.note, account)))();
+    plans.withinLimit(req.user.id, () => {
+      plans.count(req.user.id, rows.length);
+      rows.forEach((r) => add.run(req.user.id, r.type, r.category, r.amount, r.txn_date, r.note, account));
+    });
     res.json({ added: rows.length });
   });
 

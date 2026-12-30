@@ -327,7 +327,40 @@ input[type=file]::file-selector-button { min-height: 32px; margin-right: 12px; p
 .user-row.is-disabled .user-name { color: var(--muted); text-decoration: line-through; }
 .user-name { font-weight: 650; overflow-wrap: anywhere; }
 .user-meta { color: var(--muted); font-size: 14px; }
-.user-actions { display: flex; gap: 18px; font-size: 15px; }
+.user-actions { display: flex; flex-wrap: wrap; gap: 18px; font-size: 15px; }
+
+/* ===================== Subscription ===================== */
+.login-links, .login-links span { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.login-links .hidden + .btn-link { margin: 0; }
+.login-links { margin-top: 14px; }
+.login-side .notice { margin: 20px 0 0; }
+.plan-info > * + * { margin-top: 8px; }
+.plan-name { font-size: 24px; font-weight: 700; }
+.plan-name span { margin-left: 10px; font-size: 15px; font-weight: 400; color: var(--muted); }
+.plan-info .progress { background: var(--fill); }
+.prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.price { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; }
+.price.current { border-color: var(--accent); background: var(--tint); }
+.price h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 26px; }
+.price-amount { margin: 6px 0 4px; font-size: 30px; font-weight: 800; line-height: 1.2; }
+.price-amount span { font-size: 15px; font-weight: 400; }
+#prices-note a, .form .hint a { color: var(--link); font-weight: 600; }
+
+/* ===================== Terms, privacy, refunds ===================== */
+.legal-page { padding-bottom: 0; }
+.legal-page .topbar { justify-content: space-between; gap: 12px; }
+.legal-page .topbar .btn { padding-inline: 14px; }
+.legal { width: 100%; max-width: calc(68ch + 40px); margin: 0 auto; padding: 24px 20px 72px; overflow-wrap: break-word; }
+.legal nav { display: flex; gap: 22px; margin-bottom: 20px; }
+.legal a { color: var(--link); font-weight: 600; }
+.legal nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+.legal nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px var(--accent); }
+.legal h1 { font-size: clamp(30px, 5vw, 42px); font-weight: 800; letter-spacing: -.02em; margin-bottom: 8px; }
+.legal h2 { margin: 32px 0 8px; }
+.legal p + p, .legal ul + p, .legal ul { margin: 12px 0 0; }
+.legal ul { padding-left: 22px; }
+.legal li + li { margin-top: 6px; }
+.legal mark { background: #FFE08A; color: #142B45; padding: 0 4px; }
 
 /* ===================== Modals and toast ===================== */
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgb(11 26 43 / .6); }
@@ -338,13 +371,14 @@ input[type=file]::file-selector-button { min-height: 32px; margin-right: 12px; p
 .modal-head h2 { font-size: 26px; font-weight: 800; overflow-wrap: anywhere; }
 .modal-head .icon-btn { margin-right: -10px; }
 .modal-actions { display: flex; gap: 10px; margin-top: 24px; }
-.modal-actions .btn-primary { flex: 1; }
+.modal-actions .btn-primary, #form-save { flex: 1; }
 .modal .form > .hint { margin-top: 8px; }
 .temp-box { margin-top: 16px; padding: 18px; border-radius: 10px; background: var(--fill); text-align: center; font-size: 22px; user-select: all; overflow-wrap: anywhere; }
 .toast { position: fixed; z-index: 60; left: 50%; bottom: 72px; transform: translateX(-50%); padding: 12px 22px; border-radius: 10px; background: var(--ink); color: var(--bg); font-weight: 600; max-width: calc(100vw - 32px); }
 
 /* ===================== Tablet and phone ===================== */
-@media (max-width: 1340px) { .footer-about { display: none; } }
+@media (min-width: 861px) { .footer-about { display: none; } } /* no room beside the links */
+@media (min-width: 861px) and (max-width: 1100px) { .footer-links [data-href=companyUrl] { display: none; } }
 @media (max-width: 860px) {
   /* The navigation bar holds the bottom edge on phones, so the footer closes the page instead */
   .footer { position: static; height: auto; flex-direction: column; align-items: flex-start; padding: 18px var(--gutter) 14px; }

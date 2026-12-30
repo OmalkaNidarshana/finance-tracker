@@ -12,6 +12,9 @@ const db = require('./db');
 const loans = require('./routes/loans');
 const plan = require('./routes/plan');
 const reports = require('./routes/reports');
+const signup = require('./routes/signup');
+const plans = require('./lib/plans');
+const mail = require('./lib/mail');
 const { runRecurring } = require('./lib/recurring');
 const { sendReminders } = require('./lib/push');
 const { today, isDate } = require('./lib/dates');
@@ -68,7 +71,7 @@ app.use(cookieSession({
   // HTTPS (directly or through the proxy), and logging in over plain HTTP still works.
 }));
 
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Please try again later.' } });
 
 // ---------- Auth helpers ----------
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10); // keeps timing the same for unknown usernames
@@ -145,11 +148,23 @@ app.post('/api/me/password', requireAuth, (req, res) => {
 // ---------- Admin: manage users ----------
 app.get('/api/admin/users', requireAdmin, (req, res) => {
   const rows = db.prepare(`
-    SELECT u.id, u.username, u.is_admin, u.disabled, u.must_change_password, u.created_at,
+    SELECT u.id, u.username, u.is_admin, u.disabled, u.must_change_password, u.created_at, u.email,
       (SELECT COUNT(*) FROM transactions t WHERE t.user_id = u.id) AS entries,
       (SELECT COUNT(*) FROM loans l WHERE l.user_id = u.id) AS loans
     FROM users u ORDER BY u.id`).all();
-  res.json(rows);
+  res.json(rows.map((u) => ({ ...u, plan: plans.planOf(u.id) })));
+});
+
+// Until payments are connected, the admin sets paid plans here.
+app.post('/api/admin/users/:id/plan', requireAdmin, (req, res) => {
+  const { plan: id, until } = req.body || {};
+  const target = db.prepare('SELECT id, is_admin FROM users WHERE id = ?').get(req.params.id);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+  if (target.is_admin) return res.status(400).json({ error: 'The admin account is always unlimited' });
+  if (!plans.byId(id)) return res.status(400).json({ error: 'Choose a plan' });
+  if (until && (!isDate(until) || until < today())) return res.status(400).json({ error: 'The last day cannot be in the past' });
+  plans.setPlan(target.id, id, id === 'free' ? null : until || null);
+  res.json(plans.planOf(target.id));
 });
 
 app.post('/api/admin/users', requireAdmin, (req, res) => {
@@ -186,6 +201,28 @@ app.post('/api/admin/users/:id/disabled', requireAdmin, (req, res) => {
   const disabled = (req.body || {}).disabled ? 1 : 0;
   db.prepare('UPDATE users SET disabled = ?, session_version = session_version + 1 WHERE id = ?').run(disabled, id);
   res.json({ ok: true, disabled: !!disabled });
+});
+
+// Permanently removes a person and everything they recorded. Receipts, loan payments and goal
+// payments go with the rows they belong to. A new table with a user_id must be added here.
+const OWNED = ['transactions', 'transfers', 'recurring', 'accounts', 'loans', 'budgets', 'goals', 'categories', 'push_subscriptions', 'usage', 'password_resets'];
+app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
+  const target = db.prepare('SELECT id, username, email, is_admin FROM users WHERE id = ?').get(req.params.id);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+  if (target.is_admin) return res.status(400).json({ error: 'The admin account cannot be deleted' });
+  if (String((req.body || {}).username || '').trim().toLowerCase() !== target.username.toLowerCase()) {
+    return res.status(400).json({ error: 'The username does not match' });
+  }
+  db.pragma('secure_delete = ON'); // overwrite the data in the file instead of only marking it as free
+  try {
+    db.transaction(() => {
+      for (const table of OWNED) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(target.id);
+      if (target.email) db.prepare('DELETE FROM signups WHERE email = ?').run(target.email);
+      db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
+    })();
+    db.pragma('wal_checkpoint(TRUNCATE)');
+  } finally { db.pragma('secure_delete = OFF'); }
+  res.json({ ok: true });
 });
 
 // ---------- Categories (shared defaults + the user's own) ----------
@@ -234,8 +271,11 @@ app.post('/api/transactions', requireAuth, (req, res) => {
   if (!isDate(txn_date)) return res.status(400).json({ error: 'txn_date required' });
   const account = plan.accountId(account_id, req.user.id);
   if (account === undefined) return res.status(400).json({ error: 'Choose one of your accounts' });
-  const info = db.prepare('INSERT INTO transactions (user_id, type, category, amount, txn_date, note, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(req.user.id, type, category, amt, txn_date, note || '', account);
+  const info = plans.withinLimit(req.user.id, () => {
+    plans.count(req.user.id);
+    return db.prepare('INSERT INTO transactions (user_id, type, category, amount, txn_date, note, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(req.user.id, type, category, amt, txn_date, note || '', account);
+  });
   res.json(db.prepare(`${TXN} WHERE id = ?`).get(info.lastInsertRowid));
 });
 
@@ -281,6 +321,11 @@ app.get('/api/summary', requireAuth, (req, res) => {
 loans.register(app, requireAuth);
 plan.register(app, requireAuth);
 reports.register(app, requireAuth);
+signup.register(app);
+
+// ---------- Subscription plans ----------
+app.get('/api/plans', (req, res) => res.json({ signup: mail.enabled, plans: plans.PLANS }));
+app.get('/api/plan', requireAuth, (req, res) => res.json(plans.planOf(req.user.id)));
 
 // ---------- Static frontend (PWA) ----------
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1d' }));
@@ -289,9 +334,16 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+// Over the plan's limit: nothing was saved, tell the person why
+app.use((err, req, res, next) => {
+  if (err.status !== 402) return next(err);
+  res.status(402).json({ error: err.message, limitReached: true });
+});
+
 // ---------- Hourly jobs: recurring entries and loan reminders ----------
 function hourly() {
   try { runRecurring(); } catch (e) { console.error('[anovex-finance] Recurring entries failed:', e.message); }
+  signup.removeExpired();
   sendReminders(loans.loansOf).catch((e) => console.error('[anovex-finance] Reminders failed:', e.message));
 }
 hourly();

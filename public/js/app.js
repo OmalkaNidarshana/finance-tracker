@@ -108,6 +108,7 @@
     try {
       await api('/api/login', { method: 'POST', body: { username, password } });
       $('#login-password').value = '';
+      window.App.clearNotice();
       state.me = await api('/api/me');
       showApp();
     } catch (err) {
@@ -210,6 +211,10 @@
   function renderAlerts(alerts) {
     $('#alerts').classList.toggle('hidden', !alerts.length);
     $('#alerts-list').innerHTML = alerts.map(a => {
+      if (a.kind === 'plan') {
+        const left = Math.max(0, a.limit - a.used);
+        return `<button class="entry" data-view="account"><span><span class="entry-title">${left ? `${left} ${left === 1 ? 'record' : 'records'} left on your ${a.name} plan` : `No records left on your ${a.name} plan`}</span><span class="entry-sub ${left ? '' : 'late'}">Starts again ${formatDate(a.date)}</span></span><span class="plan-value">${a.used} of ${a.limit}</span></button>`;
+      }
       const loan = a.kind === 'loan';
       const over = !loan && a.spent > a.amount;
       const title = loan ? (a.direction === 'borrowed' ? `Pay ${a.name}` : `${a.name} owes you`) : `${a.name} budget`;
@@ -540,9 +545,10 @@
   async function loadAccount() {
     $('#account-username').textContent = state.me ? state.me.username : '';
     const locked = !state.me || state.me.mustChangePassword;
-    $$('#reminders-panel, #categories-panel').forEach(p => p.classList.toggle('hidden', locked));
+    $$('#reminders-panel, #categories-panel, #plan-panel').forEach(p => p.classList.toggle('hidden', locked));
     if (locked) return;
     window.App.loadReminders();
+    window.App.loadPlan().catch(() => {});
     renderCategories();
     if (state.me.isAdmin) loadUsers();
   }
@@ -601,28 +607,45 @@
     }
   });
 
+  let users = [];
   async function loadUsers() {
-    const users = await api('/api/admin/users');
+    users = await api('/api/admin/users');
     const box = $('#users-list');
     box.innerHTML = users.map(u => {
       const isMe = state.me && u.username.toLowerCase() === state.me.username.toLowerCase();
       const tags = [
-        u.is_admin ? '<span class="pill">Admin</span>' : '',
+        u.is_admin ? '<span class="pill">Admin</span>' : `<span class="pill">${u.plan.name}</span>`,
         u.disabled ? '<span class="pill">Disabled</span>' : '',
         u.must_change_password ? '<span class="pill">Temp password</span>' : ''
       ].join('');
       const actions = isMe ? '<span class="hint">That\'s you</span>' : `
+        ${u.is_admin ? '' : `<button class="btn-link" data-act="plan" data-id="${u.id}" data-name="${escapeHtml(u.username)}">Plan</button>`}
         <button class="btn-link" data-act="reset" data-id="${u.id}" data-name="${escapeHtml(u.username)}">Reset password</button>
-        <button class="btn-link ${u.disabled ? '' : 'danger'}" data-act="${u.disabled ? 'enable' : 'disable'}" data-id="${u.id}" data-name="${escapeHtml(u.username)}">${u.disabled ? 'Enable' : 'Disable'}</button>`;
+        <button class="btn-link ${u.disabled ? '' : 'danger'}" data-act="${u.disabled ? 'enable' : 'disable'}" data-id="${u.id}" data-name="${escapeHtml(u.username)}">${u.disabled ? 'Enable' : 'Disable'}</button>
+        ${u.is_admin ? '' : `<button class="btn-link danger" data-act="delete" data-id="${u.id}" data-name="${escapeHtml(u.username)}">Delete</button>`}`;
       return `
       <div class="user-row ${u.disabled ? 'is-disabled' : ''}">
         <div>
           <span class="user-name">${escapeHtml(u.username)}</span> ${tags}
-          <div class="user-meta">${u.entries} entries · ${u.loans} loans</div>
+          <div class="user-meta">${u.email ? `${escapeHtml(u.email)} · ` : ''}${u.entries} entries · ${u.loans} loans${u.is_admin ? '' : ` · ${u.plan.used}${u.plan.limit === null ? '' : ` of ${u.plan.limit}`} records this month${u.plan.until ? `, until ${formatDate(u.plan.until)}` : ''}`}</div>
         </div>
         <div class="user-actions">${actions}</div>
       </div>`;
     }).join('');
+  }
+
+  function deleteUser(id, name) {
+    form({
+      title: `Delete ${name}?`,
+      submit: 'Delete permanently',
+      danger: true,
+      fields: [{ id: 'username', label: `Type ${escapeHtml(name)} to confirm`, autocomplete: 'off', required: true, hint: 'This removes the account and all its entries, receipts, loans and plans. It cannot be undone. To only stop someone logging in, use Disable. Backups you made earlier still contain their data.' }],
+      onSubmit: async (v) => {
+        await api(`/api/admin/users/${id}`, { method: 'DELETE', body: v });
+        toast(`${name} was deleted`);
+        loadUsers();
+      }
+    });
   }
 
   function showTempPassword(username, pw, title) {
@@ -652,6 +675,8 @@
     if (!btn) return;
     const { act, id, name } = btn.dataset;
     try {
+      if (act === 'plan') { await window.App.editPlan(users.find(u => u.id == id), loadUsers); return; }
+      if (act === 'delete') { deleteUser(id, name); return; }
       if (act === 'reset') {
         if (!confirm(`Reset ${name}'s password? They will be signed out everywhere.`)) return;
         const r = await api(`/api/admin/users/${id}/reset`, { method: 'POST' });
@@ -702,7 +727,7 @@
       let control;
       if (f.type === 'select') control = `<select id="${id}">${f.options.map(([v, l]) => `<option value="${escapeHtml(v)}" ${String(v) === String(f.value ?? '') ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
       else if (f.type === 'money') control = `<input type="number" class="input-amount" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" id="${id}" value="${value}" ${req}>`;
-      else control = `<input type="${f.type || 'text'}" id="${id}" value="${value}" ${req} placeholder="${escapeHtml(f.placeholder || '')}" ${f.type === 'number' ? `step="${f.step || 0.01}"` : ''} ${f.min !== undefined ? `min="${f.min}"` : ''}>`;
+      else control = `<input type="${f.type || 'text'}" id="${id}" value="${value}" ${req} placeholder="${escapeHtml(f.placeholder || '')}" ${f.autocomplete ? `autocomplete="${f.autocomplete}"` : ''} ${f.type === 'number' ? `step="${f.step || 0.01}"` : ''} ${f.min !== undefined ? `min="${f.min}"` : ''}>`;
       return `<label for="${id}">${f.label}</label>${control}`;
     };
     let html = '';
@@ -717,6 +742,8 @@
     $('#form-title').textContent = spec.title;
     $('#form-fields').innerHTML = html;
     $('#form-save').textContent = spec.submit || 'Save';
+    $('#form-save').classList.toggle('btn-danger', !!spec.danger);
+    $('#form-save').classList.toggle('btn-primary', !spec.danger);
     $('#form-delete').hidden = !spec.deleteText;
     $('#form-error').classList.add('hidden');
     openModal('#form-modal', '#form-fields input, #form-fields select');
@@ -735,7 +762,7 @@
     const values = {};
     currentForm.fields.forEach(f => {
       const el = $(`#f-${f.id}`);
-      values[f.id] = f.type === 'checkbox' ? el.checked : f.type === 'number' || f.type === 'money' ? parseFloat(el.value || 0) : el.value.trim();
+      values[f.id] = f.type === 'checkbox' ? el.checked : f.type === 'number' || f.type === 'money' ? parseFloat(el.value || 0) : f.type === 'password' ? el.value : el.value.trim();
     });
     runForm(() => currentForm.onSubmit(values));
   });
@@ -767,10 +794,10 @@
     });
   }
 
-  // Shared with loans.js, plan.js, reports.js, import.js and reminders.js, which load after this file
+  // Shared with loans.js, plan.js, reports.js, import.js, reminders.js and subscription.js, which load after this file
   window.App = {
     $, $$, api, fmt, toast, escapeHtml, formatDate, todayStr, monthLabel, shiftMonth, chartAxis,
-    openModal, closeModals, form, print, state, refreshEntries, views: {}
+    openModal, closeModals, form, print, state, refreshEntries, showLogin, views: {}
   };
-  document.addEventListener('DOMContentLoaded', checkAuth);
+  document.addEventListener('DOMContentLoaded', async () => { await checkAuth(); window.App.start(); });
 })();

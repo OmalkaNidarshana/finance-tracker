@@ -20,8 +20,10 @@ desktop. One Node.js process, one SQLite file — nothing else to configure.
   username and password and only ever sees their own entries and loans.
   The admin (first account) adds people from the Account page and hands over
   a temporary password; the person must choose their own at first login.
-  There is no public sign-up. The admin can reset a password or disable a
+  People can also sign up themselves once email is set up (see below). The admin can reset a password or disable a
   person (their data is kept).
+- **Subscription plans** — Free (20 records a month), Starter ($5, 200), Plus
+  ($15, 500) and Unlimited ($25). Prices and limits are in `lib/plans.js`.
 - **Plan** — monthly budgets with warnings, accounts (cash, bank, card) with
   transfers, recurring entries that add themselves, and savings goals.
 - **Reports** — compare months and years, follow one category, export CSV
@@ -97,6 +99,24 @@ finance-tracker/
 budgets, recurring entries, import, privacy between users, and upgrading an
 older database. Your own data is not touched.
 
+## Subscriptions and sign-up
+
+- **What counts:** every income or expense entry added, including imported ones.
+  Deleting one does not give the record back. Recurring and loan interest
+  entries count but are never refused. The month starts on the 1st on Free, and
+  on the day the plan began on a paid plan.
+- **Who is limited:** people added from now on start on Free. The admin, and
+  everyone who had an account before subscriptions, are unlimited.
+- **Payments are not connected yet:** the admin sets a person's plan, and
+  optionally its last day, under Account, People, "Plan".
+- **Public sign-up** turns on when `SMTP_URL`, `MAIL_FROM` and `APP_URL` are set
+  in `.env`. New people must confirm their email. This also turns on "Forgot
+  password?" for accounts that have an email address.
+- **Terms, privacy and refunds** are `public/terms.html`, `privacy.html` and
+  `refunds.html`. Fill in every highlighted blank before opening sign-up
+  (`grep -n "<mark>" public/*.html` lists them), and update them when plans,
+  prices or the companies you use change.
+
 ## Multi-user notes
 
 - **First run / upgrading from the single-user version:** on start, the app
@@ -106,6 +126,8 @@ older database. Your own data is not touched.
   than `admin`. Back up `data/ledger.db` before upgrading.
 - **Adding someone:** log in as admin, open Account, "Add person". Copy the
   temporary password shown (it is displayed once).
+- **Deleting someone:** Account, People, "Delete". This removes the person and
+  everything they recorded, for good. Backups made earlier still contain it.
 - **Forgotten password:** admin uses "Reset password" next to the person.
   If the admin forgets their own, run on the server:
   `node scripts/reset-user-password.js admin "new-password-8+chars"`

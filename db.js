@@ -132,6 +132,28 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 );
 `);
 
+// ---------- Subscriptions, sign-up and password reset ----------
+db.exec(`
+CREATE TABLE IF NOT EXISTS usage (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  period_start TEXT NOT NULL,                -- first day of the month being counted
+  used INTEGER NOT NULL DEFAULT 0,           -- records added, including ones deleted since
+  PRIMARY KEY (user_id, period_start)
+);
+CREATE TABLE IF NOT EXISTS signups (         -- waiting for the email to be confirmed
+  email TEXT PRIMARY KEY,
+  username TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires INTEGER NOT NULL                   -- milliseconds
+);
+CREATE TABLE IF NOT EXISTS password_resets (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  expires INTEGER NOT NULL
+);
+`);
+
 // ---------- Migrations: add ownership (user_id) to existing tables ----------
 function hasColumn(table, col) {
   return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
@@ -169,8 +191,16 @@ const migrate = db.transaction(() => {
   add('loans', 'installments', 'INTEGER NOT NULL DEFAULT 1'); // monthly payments
   add('loans', 'phone', "TEXT NOT NULL DEFAULT ''");
   add('users', 'last_reminder', 'TEXT');
+  add('users', 'email', 'TEXT'); // lower case; empty for people the admin added
+  add('users', 'plan_since', 'TEXT');
+  add('users', 'plan_until', 'TEXT'); // last day, or empty for no end
+  if (!hasColumn('users', 'plan')) {
+    db.exec("ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'");
+    db.exec("UPDATE users SET plan = 'unlimited'"); // people from before subscriptions keep everything, free of charge
+  }
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_cat_unique ON categories(COALESCE(user_id, 0), name);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email);
     CREATE INDEX IF NOT EXISTS idx_txn_user_date ON transactions(user_id, txn_date);
     CREATE INDEX IF NOT EXISTS idx_txn_type ON transactions(type);
     CREATE INDEX IF NOT EXISTS idx_loans_user ON loans(user_id);

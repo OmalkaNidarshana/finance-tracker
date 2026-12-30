@@ -5,6 +5,7 @@ const { runRecurring, nextOnOrAfter } = require('../lib/recurring');
 const { round2 } = require('../lib/schedule');
 const { loansOf } = require('./loans');
 const push = require('../lib/push');
+const plans = require('../lib/plans');
 
 const bad = (res, error) => res.status(400).json({ error });
 const missing = (res) => res.status(404).json({ error: 'Not found' });
@@ -124,12 +125,16 @@ function register(app, requireAuth) {
   app.post('/api/recurring', requireAuth, (req, res) => {
     const { r, error } = readRule(req.body || {}, req.user.id);
     if (error) return bad(res, error);
-    const info = db.prepare(`INSERT INTO recurring (user_id, type, category, amount, note, frequency, start_date, next_date, active, account_id)
-      VALUES (@user_id, @type, @category, @amount, @note, @frequency, @start_date, @start_date, @active, @account_id)`).run({ ...r, user_id: req.user.id });
-    res.json({ id: info.lastInsertRowid, added: runRecurring(req.user.id) });
+    runRecurring(req.user.id); // other entries already due are not part of this request
+    res.json(plans.withinLimit(req.user.id, () => { // a past first date adds entries at once, so the limit applies
+      const info = db.prepare(`INSERT INTO recurring (user_id, type, category, amount, note, frequency, start_date, next_date, active, account_id)
+        VALUES (@user_id, @type, @category, @amount, @note, @frequency, @start_date, @start_date, @active, @account_id)`).run({ ...r, user_id: req.user.id });
+      return { id: info.lastInsertRowid, added: runRecurring(req.user.id) };
+    }));
   });
   // Edits only affect future entries, so nothing already added is repeated.
   app.put('/api/recurring/:id', requireAuth, (req, res) => {
+    runRecurring(req.user.id);
     const old = own('recurring', req.params.id, req.user.id);
     if (!old) return missing(res);
     const b = req.body || {};
@@ -140,9 +145,11 @@ function register(app, requireAuth) {
     let from = sameDates ? old.next_date : addDays(today(), 1);
     if (!sameDates && r.start_date >= today()) from = r.start_date;
     if (!old.active && r.active && from < today()) from = today(); // skip dates missed while paused
-    db.prepare(`UPDATE recurring SET type=@type, category=@category, amount=@amount, note=@note, frequency=@frequency,
-      start_date=@start_date, next_date=@next_date, active=@active, account_id=@account_id WHERE id=@id`).run({ ...r, next_date: nextOnOrAfter(r, from), id: old.id });
-    res.json({ ok: true, added: runRecurring(req.user.id) });
+    res.json(plans.withinLimit(req.user.id, () => {
+      db.prepare(`UPDATE recurring SET type=@type, category=@category, amount=@amount, note=@note, frequency=@frequency,
+        start_date=@start_date, next_date=@next_date, active=@active, account_id=@account_id WHERE id=@id`).run({ ...r, next_date: nextOnOrAfter(r, from), id: old.id });
+      return { ok: true, added: runRecurring(req.user.id) };
+    }));
   });
   app.delete('/api/recurring/:id', requireAuth, (req, res) => {
     db.prepare('DELETE FROM recurring WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
@@ -200,7 +207,9 @@ function register(app, requireAuth) {
       })).sort((a, b) => (a.date < b.date ? -1 : 1));
     const budgets = budgetsOf(req.user.id, today().slice(0, 7)).filter((b) => b.spent >= b.amount * 0.8)
       .map((b) => ({ kind: 'budget', name: b.category, spent: b.spent, amount: b.amount }));
-    res.json([...loans, ...budgets]);
+    const p = plans.planOf(req.user.id);
+    const usage = p.limit !== null && p.used >= p.limit * 0.8 ? [{ kind: 'plan', name: p.name, used: p.used, limit: p.limit, date: p.resets }] : [];
+    res.json([...usage, ...loans, ...budgets]);
   });
 
   // ---------- Notifications ----------

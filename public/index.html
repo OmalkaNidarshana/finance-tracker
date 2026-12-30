@@ -27,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap" rel="stylesheet">
 <!-- When the frontend changes, bump ?v= here and in sw.js together -->
-<link rel="stylesheet" href="/css/brand.css?v=10">
-<link rel="stylesheet" href="/css/style.css?v=10">
+<link rel="stylesheet" href="/css/brand.css?v=13">
+<link rel="stylesheet" href="/css/style.css?v=13">
 </head>
 <body>
 
@@ -46,12 +46,17 @@
       </picture>
       <h1>Log in</h1>
       <p class="hint">Income, expenses and money lent, in one place.</p>
+      <p id="login-notice" class="notice hidden" role="status"></p>
       <label for="login-username">Username</label>
       <input type="text" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
       <label for="login-password">Password</label>
       <input type="password" id="login-password" autocomplete="current-password" required>
       <button type="submit" class="btn btn-primary btn-block">Log in</button>
       <p id="login-error" class="form-error hidden" role="alert"></p>
+      <div class="login-links">
+        <span id="signup-links" class="hidden"><button type="button" class="btn-link" id="open-signup">Create account</button><button type="button" class="btn-link" id="open-forgot">Forgot password?</button></span>
+        <button type="button" class="btn-link" id="login-prices">Plans and prices</button>
+      </div>
     </form>
   </div>
 </div>
@@ -268,6 +273,12 @@
           </form>
         </div>
 
+        <div id="plan-panel" class="block">
+          <h2>Plan and usage</h2>
+          <div id="plan-info" class="plan-info"></div>
+          <div class="actions"><button class="btn btn-outline" id="open-plans">See plans</button></div>
+        </div>
+
         <div id="reminders-panel" class="block">
           <h2>Payment reminders</h2>
           <p id="push-status" class="hint"></p>
@@ -330,6 +341,9 @@
   <p>&copy; <span data-year></span> <span data-brand="company">Anovex Technologies</span>. All rights reserved.</p>
   <p class="footer-about" data-brand="companyAbout">AI-powered enterprise solutions: ERP, GovTech, automation and analytics</p>
   <p class="footer-links">
+    <a href="/terms.html">Terms</a>
+    <a href="/privacy.html">Privacy</a>
+    <a href="/refunds.html">Refunds</a>
     <a data-brand="companySite" data-href="companyUrl" href="http://anovextechnologies.com" target="_blank" rel="noopener">anovextechnologies.com</a>
     <a data-brand="companyEmail" data-href="companyMailto" href="mailto:info@anovextechnologies.net">info@anovextechnologies.net</a>
   </p>
@@ -441,6 +455,14 @@
 </div>
 
 <!-- ===== Modal: temporary password reveal ===== -->
+<div id="prices-modal" class="modal-backdrop hidden">
+  <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="prices-title">
+    <div class="modal-head"><h2 id="prices-title">Plans and prices</h2><button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div id="prices-list" class="prices"></div>
+    <p id="prices-note" class="hint"></p>
+  </div>
+</div>
+
 <div id="temp-modal" class="modal-backdrop hidden">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="temp-title">
     <div class="modal-head">
@@ -464,12 +486,13 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/brand.js?v=10"></script>
-<script src="/js/app.js?v=10"></script>
-<script src="/js/loans.js?v=10"></script>
-<script src="/js/plan.js?v=10"></script>
-<script src="/js/reports.js?v=10"></script>
-<script src="/js/import.js?v=10"></script>
-<script src="/js/reminders.js?v=10"></script>
+<script src="/js/brand.js?v=13"></script>
+<script src="/js/app.js?v=13"></script>
+<script src="/js/loans.js?v=13"></script>
+<script src="/js/plan.js?v=13"></script>
+<script src="/js/reports.js?v=13"></script>
+<script src="/js/import.js?v=13"></script>
+<script src="/js/reminders.js?v=13"></script>
+<script src="/js/subscription.js?v=13"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ const db = require('../db');
 const { calculateLoan } = require('../interest');
 const { loanSchedule } = require('../lib/schedule');
 const { today, isDate } = require('../lib/dates');
+const plans = require('../lib/plans');
 
 function loanWithCalc(loan) {
   const repayments = db.prepare('SELECT * FROM loan_repayments WHERE loan_id = ? ORDER BY repay_date ASC, id ASC').all(loan.id);
@@ -39,6 +40,7 @@ function refreshLoan(id, keepStatus) {
       db.prepare('INSERT INTO transactions (user_id, type, category, amount, txn_date, note, repayment_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(loan.user_id, lent ? 'income' : 'expense', lent ? 'Interest Received' : 'Interest Paid', r.interest, r.repay_date,
           `Loan interest, ${loan.borrower}`, r.id);
+      plans.count(loan.user_id);
     }
   }
   return loan;

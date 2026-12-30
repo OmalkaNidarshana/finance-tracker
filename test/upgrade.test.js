@@ -17,7 +17,7 @@ test('upgrade from the previous database layout', async (t) => {
     CREATE TABLE loans (id INTEGER PRIMARY KEY AUTOINCREMENT, borrower TEXT NOT NULL, principal REAL NOT NULL, annual_rate REAL NOT NULL DEFAULT 0, start_date TEXT NOT NULL, notes TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL DEFAULT (datetime('now')), user_id INTEGER REFERENCES users(id));
     CREATE TABLE loan_repayments (id INTEGER PRIMARY KEY AUTOINCREMENT, loan_id INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE, amount REAL NOT NULL, repay_date TEXT NOT NULL, note TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));
   `);
-  old.prepare("INSERT INTO users (username, password_hash, is_admin) VALUES ('admin', ?, 1)").run(require('bcryptjs').hashSync('admin-pass', 4));
+  old.prepare("INSERT INTO users (username, password_hash, is_admin) VALUES ('admin', ?, 1), ('old', 'x', 0)").run(require('bcryptjs').hashSync('admin-pass', 4));
   old.exec(`INSERT INTO transactions (type, category, amount, txn_date, user_id) VALUES ('income', 'Salary', 100, '2026-01-05', 1);
     INSERT INTO loans (borrower, principal, annual_rate, start_date, user_id) VALUES ('Old', 1000, 10, '2026-01-01', 1);
     INSERT INTO loan_repayments (loan_id, amount, repay_date) VALUES (1, 300, '2026-03-01');`);
@@ -32,4 +32,7 @@ test('upgrade from the previous database layout', async (t) => {
   const entries = (await call('GET', '/api/transactions')).data;
   assert.equal(entries.length, 1); // old payments do not suddenly create income
   assert.equal(entries[0].account_id, null);
+  // People from before subscriptions stay unlimited; new ones start on Free
+  await call('POST', '/api/admin/users', { username: 'new' });
+  assert.deepEqual((await call('GET', '/api/admin/users')).data.map((u) => u.plan.id), ['unlimited', 'unlimited', 'free']);
 });
