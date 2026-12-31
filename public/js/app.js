@@ -48,12 +48,12 @@
     return data;
   }
 
-  function toast(msg) {
+  function toast(msg, ms = 2600) {
     const t = $('#toast');
     t.textContent = msg;
     t.classList.remove('hidden');
     clearTimeout(t._timer);
-    t._timer = setTimeout(() => t.classList.add('hidden'), 2600);
+    t._timer = setTimeout(() => t.classList.add('hidden'), ms);
   }
 
   // ---------------- Auth ----------------
@@ -74,6 +74,8 @@
     closeModals();
     state.me = null;
     $('#app').classList.remove('locked');
+    document.body.classList.remove('demo');
+    window.scrollTo(0, 0);
     $('#login-screen').classList.remove('hidden');
     $('#app').classList.add('hidden');
   }
@@ -82,7 +84,8 @@
     $('#login-screen').classList.add('hidden');
     $('#app').classList.remove('hidden');
     $('#account-username').textContent = state.me.username;
-    $('#admin-panel').classList.toggle('hidden', !state.me.isAdmin);
+    document.body.classList.toggle('demo', isDemo());
+    $$('#admin-panel, #requests-panel').forEach(p => p.classList.toggle('hidden', !state.me.isAdmin || state.me.mustChangePassword));
     if (state.me.mustChangePassword) { lockToAccount(); return; }
     $('#app').classList.remove('locked');
     await loadLists();
@@ -91,6 +94,11 @@
     if (wanted) history.replaceState(null, '', '/');
     setView(Object.hasOwn(VIEW_TITLES, wanted) ? wanted : 'dashboard');
   }
+
+  // The public demo: everything can be opened, nothing can be changed (the server refuses it too)
+  const isDemo = () => !!(state.me && state.me.isDemo);
+  const demoOnly = () => { if (isDemo()) toast('This demo is read-only. Request access to use it with your own records.', 4000); return isDemo(); };
+  async function startSession() { state.me = await api('/api/me'); await showApp(); }
 
   // A user with a temporary password can only see the Account page until they change it.
   function lockToAccount() {
@@ -110,8 +118,7 @@
       await api('/api/login', { method: 'POST', body: { username, password } });
       $('#login-password').value = '';
       window.App.clearNotice();
-      state.me = await api('/api/me');
-      showApp();
+      startSession();
     } catch (err) {
       errBox.textContent = err.message || 'Login failed';
       errBox.classList.remove('hidden');
@@ -127,6 +134,7 @@
 
   // ---------------- Navigation ----------------
   function setView(view) {
+    if (view === 'account' && isDemo()) view = 'dashboard'; // the demo has no Account page
     state.view = view;
     setTitle(VIEW_TITLES[view]);
     $$('.view').forEach(v => v.classList.add('hidden'));
@@ -265,6 +273,7 @@
   function renderAlerts(alerts) {
     $('#alerts').classList.toggle('hidden', !alerts.length);
     $('#alerts-list').innerHTML = alerts.map(a => {
+      if (a.kind === 'request') return `<button class="entry alert h-blue" data-view="account">${Icons.tile(['📬', 'blue'])}<span><span class="entry-title">${a.count} access ${a.count === 1 ? 'request' : 'requests'} waiting</span><span class="entry-sub">Approve or decline on the Account page</span></span></button>`;
       if (a.kind === 'plan') {
         const left = Math.max(0, a.limit - a.used);
         return `<button class="entry alert h-${left ? 'yellow' : 'red'}" data-view="account">${Icons.tile(['💎', left ? 'yellow' : 'red'])}<span><span class="entry-title">${left ? `${left} ${left === 1 ? 'record' : 'records'} left on your ${a.name} plan` : `No records left on your ${a.name} plan`}</span><span class="entry-sub ${left ? '' : 'late'}">${left ? 'Upgrade when you need more' : 'Upgrade to add more'}</span></span><span class="plan-value">${a.used} of ${a.limit}</span></button>`;
@@ -462,6 +471,8 @@
   // ---------------- Transaction modal ----------------
   let currentTxnType = 'expense';
   function openTxnModal(txn, type = 'expense') {
+    if (!txn && demoOnly()) return;
+    $('#txn-form').inert = isDemo(); // look, but not change
     $('#txn-form-error').classList.add('hidden');
     $('#txn-form').reset();
     currentTxnType = txn ? txn.type : type;
@@ -474,7 +485,7 @@
     ['#txn-amount', '#txn-date'].forEach(q => { $(q).disabled = linked; });
     $$('#txn-form-type .seg-btn').forEach(b => { b.disabled = linked; });
     if (txn) {
-      $('#txn-modal-title').textContent = 'Edit entry';
+      $('#txn-modal-title').textContent = isDemo() ? 'Entry' : 'Edit entry';
       $('#txn-id').value = txn.id;
       $('#txn-amount').value = txn.amount;
       populateCategorySelect(txn.type);
@@ -490,7 +501,7 @@
       populateCategorySelect(currentTxnType);
       $('#txn-delete-btn').hidden = true;
     }
-    openModal('#txn-modal', '#txn-amount');
+    openModal('#txn-modal', isDemo() ? '[data-close]' : '#txn-amount');
   }
   function fillAccountSelect(id) {
     const sel = $('#txn-account');
@@ -609,7 +620,7 @@
     window.App.loadReminders();
     window.App.loadPlan().catch(() => {});
     renderCategories();
-    if (state.me.isAdmin) loadUsers();
+    if (state.me.isAdmin) { loadUsers(); window.App.loadRequests(loadUsers); }
   }
 
   function renderCategories() {
@@ -780,14 +791,17 @@
   // ---------------- Small forms, built from a list of fields ----------------
   let currentForm = null;
   function form(spec) {
+    if (!spec.public && demoOnly()) return;
     currentForm = spec;
     const input = (f) => {
       const id = `f-${f.id}`, req = f.required ? 'required' : '', value = escapeHtml(f.value ?? '');
       if (f.type === 'checkbox') return `<label class="check"><input type="checkbox" id="${id}" ${f.value ? 'checked' : ''}> ${f.label}</label>`;
+      if (f.type === 'heading') return `<h3 class="titled form-heading">${Icons.tile(f.icon)}${f.label}</h3>`;
+      if (f.type === 'cards') return `<div class="choice-cards" role="radiogroup" aria-label="${f.label}">${f.options.map(o => `<label class="choice h-${o.icon[1]}"><input type="radio" name="${id}" value="${escapeHtml(o.value)}" ${o.value === f.value ? 'checked' : ''} required>${Icons.tile(o.icon)}<span><strong>${escapeHtml(o.title)}</strong><b>${o.price}</b><small>${o.text}</small></span></label>`).join('')}</div>`;
       let control;
       if (f.type === 'select') control = `<select id="${id}">${f.options.map(([v, l]) => `<option value="${escapeHtml(v)}" ${String(v) === String(f.value ?? '') ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
       else if (f.type === 'money') control = `<input type="number" class="input-amount" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" id="${id}" value="${value}" ${req}>`;
-      else control = `<input type="${f.type || 'text'}" id="${id}" value="${value}" ${req} placeholder="${escapeHtml(f.placeholder || '')}" ${f.autocomplete ? `autocomplete="${f.autocomplete}"` : ''} ${f.type === 'number' ? `step="${f.step || 0.01}"` : ''} ${f.min !== undefined ? `min="${f.min}"` : ''}>`;
+      else control = `<input type="${f.type || 'text'}" id="${id}" value="${value}" ${req} placeholder="${escapeHtml(f.placeholder || '')}" ${f.autocomplete ? `autocomplete="${f.autocomplete}"` : ''} ${f.type === 'number' ? `step="${f.step || 0.01}"` : ''} ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max ? `maxlength="${f.max}"` : ''}>`;
       return `<label for="${id}">${f.label}</label>${control}`;
     };
     let html = '';
@@ -806,12 +820,14 @@
     $('#form-save').classList.toggle('btn-primary', !spec.danger);
     $('#form-delete').hidden = !spec.deleteText;
     $('#form-error').classList.add('hidden');
+    $('#form-modal .modal').classList.toggle('modal-wide', !!spec.wide);
     openModal('#form-modal', '#form-fields input, #form-fields select');
     if (spec.onReady) spec.onReady();
   }
   async function runForm(work) {
     $$('#form-save, #form-delete').forEach(b => { b.disabled = true; });
-    try { await work(); closeModals(); } catch (err) {
+    const spec = currentForm;
+    try { await work(); closeModals(); if (spec.onDone) spec.onDone(); } catch (err) {
       $('#form-error').textContent = err.message;
       $('#form-error').classList.remove('hidden');
     }
@@ -821,7 +837,8 @@
     e.preventDefault();
     const values = {};
     currentForm.fields.forEach(f => {
-      const el = $(`#f-${f.id}`);
+      if (f.type === 'heading') return;
+      const el = f.type === 'cards' ? $(`[name=f-${f.id}]:checked`) : $(`#f-${f.id}`);
       values[f.id] = f.type === 'checkbox' ? el.checked : f.type === 'number' || f.type === 'money' ? parseFloat(el.value || 0) : f.type === 'password' ? el.value : el.value.trim();
     });
     runForm(() => currentForm.onSubmit(values));
@@ -854,10 +871,10 @@
     });
   }
 
-  // Shared with loans.js, plan.js, reports.js, import.js, reminders.js and subscription.js, which load after this file
+  // Shared with loans.js, plan.js, reports.js, import.js, reminders.js, subscription.js and access.js, which load after this file
   window.App = {
     $, $$, api, fmt, toast, escapeHtml, formatDate, todayStr, monthLabel, shiftMonth, chartAxis,
-    openModal, closeModals, form, print, state, refreshEntries, showLogin, views: {}
+    openModal, closeModals, form, print, state, refreshEntries, showLogin, startSession, logout, showTempPassword, views: {}
   };
   document.addEventListener('DOMContentLoaded', async () => { await checkAuth(); window.App.start(); });
 })();

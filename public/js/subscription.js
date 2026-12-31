@@ -37,7 +37,6 @@
     openModal('#prices-modal', '[data-close]');
   }
   $('#open-plans').addEventListener('click', openPrices);
-  $('#login-prices').addEventListener('click', openPrices);
 
   // ---------------- Admin: set a person's plan ----------------
   async function editPlan(user, done) {
@@ -111,5 +110,5 @@
     try { $('#signup-links').classList.toggle('hidden', !(await api('/api/plans')).signup); } catch (e) { /* offline */ }
   }
 
-  Object.assign(window.App, { loadPlan, editPlan, start, clearNotice: () => notice('') });
+  Object.assign(window.App, { loadPlan, editPlan, start, clearNotice: () => notice(''), notice, limitText, planLook: look });
 })();

@@ -152,6 +152,19 @@ CREATE TABLE IF NOT EXISTS password_resets (
   token_hash TEXT NOT NULL UNIQUE,
   expires INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS access_requests ( -- sent from the login page or the demo, answered by the admin
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT NOT NULL DEFAULT '',
+  company TEXT NOT NULL DEFAULT '',
+  job_title TEXT NOT NULL DEFAULT '',
+  company_size TEXT NOT NULL DEFAULT '',
+  plan TEXT NOT NULL,
+  message TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','approved','declined')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 
 // ---------- Migrations: add ownership (user_id) to existing tables ----------
@@ -191,6 +204,7 @@ const migrate = db.transaction(() => {
   add('loans', 'installments', 'INTEGER NOT NULL DEFAULT 1'); // monthly payments
   add('loans', 'phone', "TEXT NOT NULL DEFAULT ''");
   add('users', 'last_reminder', 'TEXT');
+  add('users', 'is_demo', 'INTEGER NOT NULL DEFAULT 0'); // the shared read-only demo, see lib/demo.js
   add('users', 'email', 'TEXT'); // lower case; empty for people the admin added
   add('users', 'plan_since', 'TEXT');
   add('users', 'plan_until', 'TEXT'); // last day, or empty for no end

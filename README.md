@@ -22,6 +22,11 @@ desktop. One Node.js process, one SQLite file — nothing else to configure.
   a temporary password; the person must choose their own at first login.
   People can also sign up themselves once email is set up (see below). The admin can reset a password or disable a
   person (their data is kept).
+- **Live demo** — anyone can open a read-only copy of the app with sample data from
+  the login page. It has no Account page, and its data is renewed every day.
+- **Request access** — visitors leave their details, company (optional) and the plan
+  they want. The admin approves or declines on the Account page; approving creates
+  the account with a temporary password.
 - **Subscription plans** — Free (20 records in total), Starter ($5, 200), Plus
   ($15, 500) and Unlimited ($25). Prices and limits are in `lib/plans.js`.
 - **Plan** — monthly budgets with warnings, accounts (cash, bank, card) with

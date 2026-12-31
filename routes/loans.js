@@ -154,4 +154,4 @@ function register(app, requireAuth) {
   });
 }
 
-module.exports = { register, loansOf };
+module.exports = { register, loansOf, refreshLoan };

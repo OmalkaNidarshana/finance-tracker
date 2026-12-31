@@ -90,4 +90,4 @@ function register(app) {
   });
 }
 
-module.exports = { register, removeExpired };
+module.exports = { register, removeExpired, readEmail };

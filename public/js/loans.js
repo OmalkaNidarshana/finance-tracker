@@ -120,7 +120,7 @@
       </dl>
       ${loan.notes ? `<p class="hint detail-note">${escapeHtml(loan.notes)}</p>` : ''}
       ${loan.status === 'active' ? `
-      <h3>Log a payment</h3>
+      <h3 id="repay-title">Log a payment</h3>
       <form id="repay-form" class="form repay-form">
         <div class="field-pair">
           <div><label for="repay-amount">Amount (Rs)</label><input type="number" inputmode="decimal" step="0.01" min="0.01" id="repay-amount" required></div>

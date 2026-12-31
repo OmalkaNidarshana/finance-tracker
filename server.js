@@ -13,6 +13,9 @@ const loans = require('./routes/loans');
 const plan = require('./routes/plan');
 const reports = require('./routes/reports');
 const signup = require('./routes/signup');
+const access = require('./routes/access');
+const demo = require('./lib/demo');
+const { deleteOwned } = require('./lib/owned');
 const plans = require('./lib/plans');
 const mail = require('./lib/mail');
 const { runRecurring } = require('./lib/recurring');
@@ -37,7 +40,7 @@ function sessionSecret() {
 
 // ---------- First run: create the admin account and adopt any pre-existing data ----------
 (function bootstrapAdmin() {
-  const count = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
+  const count = db.prepare('SELECT COUNT(*) AS c FROM users WHERE is_demo = 0').get().c;
   if (count === 0) {
     if (!APP_PASSWORD_HASH) {
       console.error('\n[anovex-finance] No users exist and APP_PASSWORD_HASH is not set in .env');
@@ -85,7 +88,7 @@ function tempPassword() {
 function loadSessionUser(req) {
   const s = req.session;
   if (!s || !s.userId) return null;
-  const u = db.prepare('SELECT id, username, is_admin, disabled, must_change_password, session_version FROM users WHERE id = ?').get(s.userId);
+  const u = db.prepare('SELECT id, username, is_admin, is_demo, disabled, must_change_password, session_version FROM users WHERE id = ?').get(s.userId);
   if (!u || u.disabled || u.session_version !== s.sv) return null;
   return u;
 }
@@ -99,6 +102,7 @@ function requireAuth(req, res, next) {
   if (u.must_change_password && !ALLOWED_WHEN_MUST_CHANGE.has(req.path)) {
     return res.status(403).json({ error: 'Please set a new password first', mustChangePassword: true });
   }
+  if (u.is_demo && !demo.allows(req)) return res.status(403).json({ error: 'This demo is read-only. Request access to use it with your own records.', demo: true });
   req.user = u;
   next();
 }
@@ -120,6 +124,14 @@ app.post('/api/login', loginLimiter, (req, res) => {
   res.json({ ok: true });
 });
 
+// Opens the shared read-only demo, no account needed
+const demoLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Please try again later.' } });
+app.post('/api/demo', demoLimiter, (req, res) => {
+  const { session_version: sv, id } = db.prepare('SELECT id, session_version FROM users WHERE id = ?').get(demo.open());
+  req.session = { userId: id, sv };
+  res.json({ ok: true });
+});
+
 app.post('/api/logout', (req, res) => {
   req.session = null;
   res.json({ ok: true });
@@ -128,6 +140,7 @@ app.post('/api/logout', (req, res) => {
 app.get('/api/me', (req, res) => {
   const u = loadSessionUser(req);
   if (!u) return res.json({ authed: false });
+  if (u.is_demo) { demo.open(); return res.json({ authed: true, username: 'Guest', isAdmin: false, isDemo: true, mustChangePassword: false }); }
   if (!u.must_change_password) runRecurring(u.id); // the app asks for this on opening, so entries due today are ready
   res.json({ authed: true, username: u.username, isAdmin: !!u.is_admin, mustChangePassword: !!u.must_change_password });
 });
@@ -151,14 +164,14 @@ app.get('/api/admin/users', requireAdmin, (req, res) => {
     SELECT u.id, u.username, u.is_admin, u.disabled, u.must_change_password, u.created_at, u.email,
       (SELECT COUNT(*) FROM transactions t WHERE t.user_id = u.id) AS entries,
       (SELECT COUNT(*) FROM loans l WHERE l.user_id = u.id) AS loans
-    FROM users u ORDER BY u.id`).all();
+    FROM users u WHERE u.is_demo = 0 ORDER BY u.id`).all();
   res.json(rows.map((u) => ({ ...u, plan: plans.planOf(u.id) })));
 });
 
 // Until payments are connected, the admin sets paid plans here.
 app.post('/api/admin/users/:id/plan', requireAdmin, (req, res) => {
   const { plan: id, until } = req.body || {};
-  const target = db.prepare('SELECT id, is_admin FROM users WHERE id = ?').get(req.params.id);
+  const target = db.prepare('SELECT id, is_admin FROM users WHERE id = ? AND is_demo = 0').get(req.params.id);
   if (!target) return res.status(404).json({ error: 'User not found' });
   if (target.is_admin) return res.status(400).json({ error: 'The admin account is always unlimited' });
   if (!plans.byId(id)) return res.status(400).json({ error: 'Choose a plan' });
@@ -167,24 +180,26 @@ app.post('/api/admin/users/:id/plan', requireAdmin, (req, res) => {
   res.json(plans.planOf(target.id));
 });
 
-app.post('/api/admin/users', requireAdmin, (req, res) => {
-  const username = String((req.body || {}).username || '').trim();
-  if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) {
-    return res.status(400).json({ error: 'Username must be 3-32 characters: letters, numbers, . _ -' });
-  }
-  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
-    return res.status(400).json({ error: 'That username is already taken' });
-  }
+// Returns { error }, or the new person with a temporary password. Also used when an access request is approved.
+function createUser(name, email = null) {
+  const username = String(name || '').trim();
+  if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) return { error: 'Username must be 3-32 characters: letters, numbers, . _ -' };
+  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return { error: 'That username is already taken' };
   const pw = tempPassword();
-  const info = db.prepare('INSERT INTO users (username, password_hash, must_change_password) VALUES (?, ?, 1)')
-    .run(username, bcrypt.hashSync(pw, 10));
-  res.json({ id: info.lastInsertRowid, username, tempPassword: pw });
+  const info = db.prepare('INSERT INTO users (username, email, password_hash, must_change_password) VALUES (?, ?, ?, 1)')
+    .run(username, email, bcrypt.hashSync(pw, 10));
+  return { id: info.lastInsertRowid, username, tempPassword: pw };
+}
+app.post('/api/admin/users', requireAdmin, (req, res) => {
+  const made = createUser((req.body || {}).username);
+  if (made.error) return res.status(400).json(made);
+  res.json(made);
 });
 
 app.post('/api/admin/users/:id/reset', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   if (id === req.user.id) return res.status(400).json({ error: 'Use "Change password" for your own account' });
-  const target = db.prepare('SELECT id, username FROM users WHERE id = ?').get(id);
+  const target = db.prepare('SELECT id, username FROM users WHERE id = ? AND is_demo = 0').get(id);
   if (!target) return res.status(404).json({ error: 'User not found' });
   const pw = tempPassword();
   db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?')
@@ -196,18 +211,16 @@ app.post('/api/admin/users/:id/reset', requireAdmin, (req, res) => {
 app.post('/api/admin/users/:id/disabled', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   if (id === req.user.id) return res.status(400).json({ error: 'You cannot disable your own account' });
-  const target = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
+  const target = db.prepare('SELECT id FROM users WHERE id = ? AND is_demo = 0').get(id);
   if (!target) return res.status(404).json({ error: 'User not found' });
   const disabled = (req.body || {}).disabled ? 1 : 0;
   db.prepare('UPDATE users SET disabled = ?, session_version = session_version + 1 WHERE id = ?').run(disabled, id);
   res.json({ ok: true, disabled: !!disabled });
 });
 
-// Permanently removes a person and everything they recorded. Receipts, loan payments and goal
-// payments go with the rows they belong to. A new table with a user_id must be added here.
-const OWNED = ['transactions', 'transfers', 'recurring', 'accounts', 'loans', 'budgets', 'goals', 'categories', 'push_subscriptions', 'usage', 'password_resets'];
+// Permanently removes a person and everything they recorded
 app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
-  const target = db.prepare('SELECT id, username, email, is_admin FROM users WHERE id = ?').get(req.params.id);
+  const target = db.prepare('SELECT id, username, email, is_admin FROM users WHERE id = ? AND is_demo = 0').get(req.params.id);
   if (!target) return res.status(404).json({ error: 'User not found' });
   if (target.is_admin) return res.status(400).json({ error: 'The admin account cannot be deleted' });
   if (String((req.body || {}).username || '').trim().toLowerCase() !== target.username.toLowerCase()) {
@@ -216,8 +229,8 @@ app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
   db.pragma('secure_delete = ON'); // overwrite the data in the file instead of only marking it as free
   try {
     db.transaction(() => {
-      for (const table of OWNED) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(target.id);
-      if (target.email) db.prepare('DELETE FROM signups WHERE email = ?').run(target.email);
+      deleteOwned(target.id);
+      if (target.email) for (const table of ['signups', 'access_requests']) db.prepare(`DELETE FROM ${table} WHERE email = ?`).run(target.email);
       db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
     })();
     db.pragma('wal_checkpoint(TRUNCATE)');
@@ -322,6 +335,7 @@ loans.register(app, requireAuth);
 plan.register(app, requireAuth);
 reports.register(app, requireAuth);
 signup.register(app);
+access.register(app, requireAdmin, createUser);
 
 // ---------- Subscription plans ----------
 app.get('/api/plans', (req, res) => res.json({ signup: mail.enabled, plans: plans.PLANS }));

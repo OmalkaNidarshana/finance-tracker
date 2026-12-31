@@ -27,48 +27,76 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap" rel="stylesheet">
 <!-- When the frontend changes, bump ?v= here and in sw.js together -->
-<link rel="stylesheet" href="/css/brand.css?v=17">
-<link rel="stylesheet" href="/css/style.css?v=17">
+<link rel="stylesheet" href="/css/brand.css?v=18">
+<link rel="stylesheet" href="/css/style.css?v=18">
 </head>
 <body>
 
-<!-- ===== Login screen ===== -->
+<!-- ===== Login page ===== -->
 <div id="login-screen" class="login hidden">
-  <div class="login-field">
-    <img src="/brand/symbol-dark.png" width="468" height="364" alt="">
-    <p data-brand="tagline">Your Money. Your Story.</p>
-    <ul class="login-points">
-      <li><span aria-hidden="true">💸</span>Track income and spending</li>
-      <li><span aria-hidden="true">🎯</span>Set budgets and savings goals</li>
-      <li><span aria-hidden="true">🤝</span>Follow loans and interest</li>
-      <li><span aria-hidden="true">📊</span>See reports for any month</li>
-    </ul>
-  </div>
-  <div class="login-side">
-    <form id="login-form" class="form">
-      <picture class="logo">
-        <source srcset="/brand/logo-dark.png" media="(prefers-color-scheme: dark)">
-        <img src="/brand/logo.png" width="840" height="146" alt="Anovex Finance">
-      </picture>
-      <h1>Log in</h1>
-      <p class="hint">Income, expenses and money lent, in one place.</p>
-      <p id="login-notice" class="notice hidden" role="status"></p>
-      <label for="login-username">Username</label>
-      <input type="text" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
-      <label for="login-password">Password</label>
-      <input type="password" id="login-password" autocomplete="current-password" required>
-      <button type="submit" class="btn btn-primary btn-block">Log in</button>
-      <p id="login-error" class="form-error hidden" role="alert"></p>
-      <div class="login-links">
-        <span id="signup-links" class="hidden"><button type="button" class="btn-link" id="open-signup">Create account</button><button type="button" class="btn-link" id="open-forgot">Forgot password?</button></span>
-        <button type="button" class="btn-link" id="login-prices">Plans and prices</button>
+  <header class="login-top">
+    <img src="/brand/logo-dark.png" width="840" height="146" alt="Anovex Finance">
+    <button type="button" class="btn login-ghost" data-request=""><span aria-hidden="true">✉️</span>Request access</button>
+  </header>
+
+  <div class="login-main">
+    <section class="login-pitch">
+      <p class="login-tagline" data-brand="tagline">Your Money. Your Story.</p>
+      <p class="login-lead">See where your money goes, plan ahead, and keep track of every loan, all in one place.</p>
+      <div class="login-cta">
+        <button type="button" class="btn login-demo" data-demo><span aria-hidden="true">👀</span>Try the live demo</button>
+        <span>No account needed. Look around with sample data.</span>
       </div>
-    </form>
+      <!-- A picture of the app, with made-up figures -->
+      <div class="login-preview" aria-hidden="true">
+        <div class="login-preview-head"><span>Sample month</span><strong>Rs 72,450.00</strong><small>left over</small></div>
+        <div class="login-preview-bars"><i style="height:42%"></i><i style="height:58%"></i><i style="height:49%"></i><i style="height:71%"></i><i style="height:64%"></i><i style="height:88%"></i></div>
+        <div class="login-preview-stats">
+          <div class="stat h-green"><span class="emo h-green">💰</span><div><p>Money in</p><strong>Rs 1,98,000</strong></div></div>
+          <div class="stat h-orange"><span class="emo h-orange">💸</span><div><p>Money out</p><strong>Rs 1,25,550</strong></div></div>
+          <div class="stat h-violet"><span class="emo h-violet">🎯</span><div><p>Japan trip</p><strong>43% saved</strong></div></div>
+          <div class="stat h-blue"><span class="emo h-blue">🤝</span><div><p>Owed to you</p><strong>Rs 1,24,000</strong></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="login-card">
+      <form id="login-form" class="form">
+        <h1>Welcome back <span aria-hidden="true">👋</span></h1>
+        <p class="hint">Log in to see your money.</p>
+        <p id="login-notice" class="notice hidden" role="status"></p>
+        <label for="login-username">Username</label>
+        <input type="text" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+        <label for="login-password">Password</label>
+        <div class="password-field">
+          <input type="password" id="login-password" autocomplete="current-password" required>
+          <button type="button" class="btn-link" id="password-show" aria-label="Show password">Show</button>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Log in</button>
+        <p id="login-error" class="form-error hidden" role="alert"></p>
+        <div id="signup-links" class="login-links hidden"><button type="button" class="btn-link" id="open-signup">Create account</button><button type="button" class="btn-link" id="open-forgot">Forgot password?</button></div>
+      </form>
+      <div class="login-new">
+        <p><strong>New here?</strong> Tell us about yourself and choose a plan.</p>
+        <button type="button" class="btn btn-outline btn-block" data-request=""><span aria-hidden="true">✉️</span>Request access</button>
+      </div>
+    </section>
   </div>
+
+  <section id="login-plans" class="login-plans hidden">
+    <h2>Plans for every budget</h2>
+    <p>Every plan has all features. <a href="/refunds.html">Refund policy</a></p>
+    <div id="login-plans-list" class="login-plans-list"></div>
+  </section>
 </div>
 
 <!-- ===== App shell ===== -->
 <div id="app" class="app hidden">
+
+  <div class="demo-bar">
+    <p><span aria-hidden="true">👀</span> <strong>Demo.</strong> Sample data, read-only. Nothing you do here is saved.</p>
+    <div><button type="button" class="btn" data-request=""><span aria-hidden="true">✉️</span>Request access</button><button type="button" class="btn-link" id="demo-exit">Exit demo</button></div>
+  </div>
 
   <header class="topbar">
     <!-- Full logo; the symbol alone takes over where the bar is tight -->
@@ -319,6 +347,11 @@
           <div id="categories-list"></div>
         </div>
 
+        <div id="requests-panel" class="block hidden">
+          <h2 class="titled"><span class="emo h-yellow" aria-hidden="true">📬</span>Access requests</h2>
+          <div id="requests-list"></div>
+        </div>
+
         <div id="admin-panel" class="block hidden">
           <h2 class="titled"><span class="emo h-pink" aria-hidden="true">👥</span>People</h2>
           <p class="hint">Each person only sees their own entries and loans. Add them here, hand over the temporary password, and they choose their own at first login.</p>
@@ -506,14 +539,15 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/brand.js?v=17"></script>
-<script src="/js/icons.js?v=17"></script>
-<script src="/js/app.js?v=17"></script>
-<script src="/js/loans.js?v=17"></script>
-<script src="/js/plan.js?v=17"></script>
-<script src="/js/reports.js?v=17"></script>
-<script src="/js/import.js?v=17"></script>
-<script src="/js/reminders.js?v=17"></script>
-<script src="/js/subscription.js?v=17"></script>
+<script src="/js/brand.js?v=18"></script>
+<script src="/js/icons.js?v=18"></script>
+<script src="/js/app.js?v=18"></script>
+<script src="/js/loans.js?v=18"></script>
+<script src="/js/plan.js?v=18"></script>
+<script src="/js/reports.js?v=18"></script>
+<script src="/js/import.js?v=18"></script>
+<script src="/js/reminders.js?v=18"></script>
+<script src="/js/subscription.js?v=18"></script>
+<script src="/js/access.js?v=18"></script>
 </body>
 </html>

@@ -209,7 +209,8 @@ function register(app, requireAuth) {
       .map((b) => ({ kind: 'budget', name: b.category, spent: b.spent, amount: b.amount }));
     const p = plans.planOf(req.user.id);
     const usage = p.limit !== null && p.used >= p.limit * 0.8 ? [{ kind: 'plan', name: p.name, used: p.used, limit: p.limit }] : [];
-    res.json([...usage, ...loans, ...budgets]);
+    const waiting = req.user.is_admin ? db.prepare("SELECT COUNT(*) AS n FROM access_requests WHERE status = 'new'").get().n : 0;
+    res.json([...(waiting ? [{ kind: 'request', count: waiting }] : []), ...usage, ...loans, ...budgets]);
   });
 
   // ---------- Notifications ----------
