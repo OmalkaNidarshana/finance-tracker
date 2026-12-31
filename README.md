@@ -27,8 +27,8 @@ desktop. One Node.js process, one SQLite file — nothing else to configure.
 - **Request access** — visitors leave their details, company (optional) and the plan
   they want. The admin approves or declines on the Account page; approving creates
   the account with a temporary password.
-- **Subscription plans** — Free (20 records in total), Starter ($5, 200), Plus
-  ($15, 500) and Unlimited ($25). Prices and limits are in `lib/plans.js`.
+- **Subscription plans** — Free (100 records in total), Starter ($5, 500), Plus
+  ($15, 1,000) and Unlimited ($25). Prices and limits are in `lib/plans.js`.
 - **Plan** — monthly budgets with warnings, accounts (cash, bank, card) with
   transfers, recurring entries that add themselves, and savings goals.
 - **Reports** — compare months and years, follow one category, export CSV

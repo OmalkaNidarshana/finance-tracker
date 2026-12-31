@@ -46,18 +46,18 @@ test('record limits', async (t) => {
   const plan = async () => (await sara('GET', '/api/plan')).data;
   const total = async () => (await sara('GET', '/api/transactions')).data.length;
 
-  assert.deepEqual([(await plan()).id, (await plan()).left], ['free', 20]);
+  assert.deepEqual([(await plan()).id, (await plan()).left], ['free', 100]);
   // A big import is refused whole; one that fits is added
-  const big = await sara('POST', '/api/import', { rows: rows(21) });
+  const big = await sara('POST', '/api/import', { rows: rows(101) });
   assert.equal(big.status, 402);
-  assert.match(big.data.error, /adds 21 records, but you have 20 left/);
+  assert.match(big.data.error, /adds 101 records, but you have 100 left/);
   assert.deepEqual([await total(), (await plan()).used], [0, 0]);
-  await sara('POST', '/api/import', { rows: rows(16) });
+  await sara('POST', '/api/import', { rows: rows(96) });
   assert.equal((await sara('GET', '/api/alerts')).data[0].kind, 'plan');
   // Deleting does not give a record back
   const one = (await sara('POST', '/api/transactions', entry())).data;
   await sara('DELETE', `/api/transactions/${one.id}`);
-  assert.equal((await plan()).used, 17);
+  assert.equal((await plan()).used, 97);
   // A backdated recurring rule cannot be used to get around the limit
   const rule = { type: 'income', category: 'Salary', amount: 1, frequency: 'weekly', start_date: addDays(today(), -70) };
   assert.equal((await sara('POST', '/api/recurring', rule)).status, 402);
@@ -70,26 +70,26 @@ test('record limits', async (t) => {
   assert.equal((await sara('PUT', `/api/transactions/${mine.id}`, { note: 'x' })).status, 200);
   const loan = (await sara('POST', '/api/loans', { borrower: 'N', principal: 36500, annual_rate: 10, start_date: '2026-01-01' })).data;
   assert.equal((await sara('POST', `/api/loans/${loan.id}/repayments`, { amount: 5000, repay_date: '2026-04-11', track_interest: true })).status, 200);
-  assert.deepEqual([(await plan()).used, (await plan()).left], [21, 0]);
+  assert.deepEqual([(await plan()).used, (await plan()).left], [101, 0]);
   // So does a rule whose entry falls due by itself
   assert.equal((await sara('POST', '/api/recurring', { ...rule, start_date: addDays(today(), 3) })).status, 200);
   const db = new Database(path.join(dir, 'ledger.db'));
   t.after(() => db.close());
   db.prepare('UPDATE recurring SET start_date = ?, next_date = ?').run(today(), today());
   await sara('GET', '/api/me');
-  assert.equal((await plan()).used, 22);
+  assert.equal((await plan()).used, 102);
 
   // Only the admin changes plans, and an ended plan is Free again
   assert.equal((await sara('POST', `/api/admin/users/${id}/plan`, { plan: 'unlimited' })).status, 403);
   assert.equal((await admin('POST', `/api/admin/users/${id}/plan`, { plan: 'gold' })).status, 400);
   assert.equal((await admin('POST', `/api/admin/users/${id}/plan`, { plan: 'starter', until: '2020-01-01' })).status, 400);
   const up = (await admin('POST', `/api/admin/users/${id}/plan`, { plan: 'starter', until: today() })).data;
-  assert.deepEqual([up.limit, up.until], [200, today()]);
+  assert.deepEqual([up.limit, up.until], [500, today()]);
   assert.equal((await sara('POST', '/api/transactions', entry())).status, 200);
   db.prepare('UPDATE users SET plan_until = ? WHERE id = ?').run(addDays(today(), -1), id);
   assert.equal((await plan()).id, 'free');
   await admin('POST', `/api/admin/users/${id}/plan`, { plan: 'unlimited' });
-  assert.equal((await sara('POST', '/api/import', { rows: rows(600) })).status, 200);
+  assert.equal((await sara('POST', '/api/import', { rows: rows(1100) })).status, 200);
   assert.equal((await plan()).left, null);
   // Without email settings, sign-up is closed
   assert.equal((await sara('GET', '/api/plans')).data.signup, false);

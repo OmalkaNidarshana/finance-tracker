@@ -4,7 +4,7 @@
   const { $, api, form, toast, escapeHtml, formatDate, openModal, state, showLogin } = window.App;
   const LOOK = { free: ['🌱', 'green'], starter: ['🚀', 'blue'], plus: ['⭐', 'yellow'], unlimited: ['👑', 'violet'] };
   const look = (id) => LOOK[id] || ['💎', 'teal'];
-  const limitText = (p) => (p.limit === null ? 'Unlimited records' : `${p.limit} records in total`);
+  const limitText = (p) => (p.limit === null ? 'Unlimited records' : `${p.limit.toLocaleString('en-US')} records in total`);
 
   // ---------------- Plan and usage (Account page) ----------------
   let mine = null;
@@ -63,7 +63,7 @@
     fields: [
       { id: 'username', label: 'Username', autocomplete: 'username', required: true },
       { id: 'email', label: 'Email', type: 'email', autocomplete: 'email', required: true },
-      newPassword, { ...repeat, hint: 'The Free plan has 20 records in total. No card needed. By creating an account you agree to the <a href="/terms.html" target="_blank">terms</a> and <a href="/privacy.html" target="_blank">privacy policy</a>.' }
+      newPassword, { ...repeat, hint: 'The Free plan has 100 records in total. No card needed. By creating an account you agree to the <a href="/terms.html" target="_blank">terms</a> and <a href="/privacy.html" target="_blank">privacy policy</a>.' }
     ],
     onSubmit: async (v) => {
       same(v);
