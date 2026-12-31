@@ -26,7 +26,7 @@
   /* Headline panels */
   --panel: var(--navy);
   --on-panel: #FFFFFF;
-  --panel-muted: #B4C3D3;
+  --panel-muted: #D3DEE8;
   --tint: #E6F5F2;
 
   /* Charts (checked for colour-blind separation) */
@@ -34,6 +34,18 @@
   --out: #E0662F;
 
   --danger: #C3261F;
+  --good: #0B7564;       /* text: money in, settled */
+
+  /* Colours for emoji tiles, coloured figures and page headers. Used as soft tints; text on them stays --ink. */
+  --panel-2: #12606A;    /* end of the headline gradient */
+  --h-blue: #257DE0;
+  --h-orange: #F47230;
+  --h-teal: #14A58B;
+  --h-yellow: #F2A600;
+  --h-pink: #E2609A;
+  --h-green: #2E9E44;
+  --h-violet: #6A4CE2;
+  --h-red: #E5484D;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -51,5 +63,11 @@
     --tint: #123B45;
     --out: #E76624;
     --danger: #FF8E85;
+    --good: #4CCBB3;
+    --panel-2: #14595F;
+    --h-blue: #4A9BF2;
+    --h-violet: #9887EF;
+    --h-green: #3DB958;
+    --h-red: #EB6263;
   }
 }

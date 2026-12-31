@@ -85,6 +85,7 @@ finance-tracker/
 │   ├── css/style.css     Layout and components
 │   ├── brand/            Logo and symbol, light and dark versions
 │   ├── js/brand.js       App name, company, domain, tagline
+│   ├── js/icons.js       Emoji and colour for each category, account and goal
 │   ├── js/app.js
 │   ├── manifest.json
 │   ├── sw.js

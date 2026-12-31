@@ -27,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap" rel="stylesheet">
 <!-- When the frontend changes, bump ?v= here and in sw.js together -->
-<link rel="stylesheet" href="/css/brand.css?v=14">
-<link rel="stylesheet" href="/css/style.css?v=14">
+<link rel="stylesheet" href="/css/brand.css?v=15">
+<link rel="stylesheet" href="/css/style.css?v=15">
 </head>
 <body>
 
@@ -37,6 +37,12 @@
   <div class="login-field">
     <img src="/brand/symbol-dark.png" width="468" height="364" alt="">
     <p data-brand="tagline">Your Money. Your Story.</p>
+    <ul class="login-points">
+      <li><span aria-hidden="true">💸</span>Track income and spending</li>
+      <li><span aria-hidden="true">🎯</span>Set budgets and savings goals</li>
+      <li><span aria-hidden="true">🤝</span>Follow loans and interest</li>
+      <li><span aria-hidden="true">📊</span>See reports for any month</li>
+    </ul>
   </div>
   <div class="login-side">
     <form id="login-form" class="form">
@@ -75,12 +81,12 @@
       <img src="/brand/logo.png" width="840" height="146" alt="Anovex Finance">
     </picture>
     <nav class="topnav" aria-label="Main">
-      <button class="nav-tab" data-view="dashboard">Overview</button>
-      <button class="nav-tab" data-view="transactions">Entries</button>
-      <button class="nav-tab" data-view="plan">Plan</button>
-      <button class="nav-tab" data-view="loans">Loans</button>
-      <button class="nav-tab" data-view="reports">Reports</button>
-      <button class="nav-tab" data-view="account">Account</button>
+      <button class="nav-tab" data-view="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Overview</button>
+      <button class="nav-tab" data-view="transactions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Entries</button>
+      <button class="nav-tab" data-view="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Plan</button>
+      <button class="nav-tab" data-view="loans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>Loans</button>
+      <button class="nav-tab" data-view="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM10 12h5M10 16h5"/></svg>Reports</button>
+      <button class="nav-tab" data-view="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>Account</button>
     </nav>
     <button class="btn btn-outline" id="logout-btn">Log out</button>
   </header>
@@ -89,6 +95,14 @@
 
     <!-- ---- Overview ---- -->
     <section id="view-dashboard" class="view hidden">
+      <div class="welcome">
+        <div><p class="welcome-title"><span id="greeting">Hello</span> <span id="greeting-emoji" aria-hidden="true">👋</span></p><p class="hint">Here is how your money is doing.</p></div>
+        <div class="quick">
+          <button class="btn quick-btn h-orange" data-quick="expense"><span aria-hidden="true">💸</span>Add expense</button>
+          <button class="btn quick-btn h-green" data-quick="income"><span aria-hidden="true">💰</span>Add income</button>
+          <button class="btn quick-btn h-violet" data-quick="loan"><span aria-hidden="true">🤝</span>New loan</button>
+        </div>
+      </div>
       <div class="hero">
         <div class="hero-balance">
           <div class="month-picker">
@@ -99,44 +113,47 @@
           <div class="hero-figure">
             <p id="balance-label">Left over</p>
             <p class="hero-number" id="tally-balance">Rs 0.00</p>
+            <div id="spent-share" class="spent-share hidden"><span class="spent-bar"><i id="spent-fill"></i></span><p id="spent-text"></p></div>
           </div>
           <dl class="hero-pair">
-            <div><dt>Money in</dt><dd id="tally-income">Rs 0.00</dd></div>
-            <div><dt>Money out</dt><dd id="tally-expense">Rs 0.00</dd></div>
+            <div><dt>Money in</dt><dd id="tally-income">Rs 0.00</dd><p id="versus-income"></p></div>
+            <div><dt>Money out</dt><dd id="tally-expense">Rs 0.00</dd><p id="versus-expense"></p></div>
           </dl>
         </div>
         <div class="hero-chart">
           <div class="chart-head">
-            <h2>Running total</h2>
+            <h2 class="titled"><span class="emo h-teal" aria-hidden="true">📈</span>Running total</h2>
             <p class="legend"><span class="key in"></span>Money in <span class="key out"></span>Money out</p>
           </div>
           <div id="flow-chart" class="flow-chart"></div>
         </div>
       </div>
 
+      <dl id="insights" class="stat-row" aria-label="This month in numbers"></dl>
+
       <div id="alerts" class="block hidden">
-        <h2>Needs attention</h2>
-        <div id="alerts-list"></div>
+        <h2 class="titled"><span class="emo h-red" aria-hidden="true">🔔</span>Needs attention</h2>
+        <div id="alerts-list" class="alerts-list"></div>
       </div>
 
       <div class="columns">
         <div class="block">
-          <h2>Where it went</h2>
+          <h2 class="titled"><span class="emo h-orange" aria-hidden="true">🧭</span>Where it went</h2>
           <div id="category-breakdown"></div>
           <div id="income-block" class="hidden">
-            <h3>Where it came from</h3>
+            <h3 class="titled"><span class="emo h-green" aria-hidden="true">💰</span>Where it came from</h3>
             <div id="income-breakdown"></div>
           </div>
         </div>
         <div class="block">
-          <div class="block-head"><h2>Recent entries</h2><button class="btn-link" data-go="transactions">See all</button></div>
+          <div class="block-head"><h2 class="titled"><span class="emo h-blue" aria-hidden="true">🧾</span>Recent entries</h2><button class="btn-link" data-go="transactions">See all</button></div>
           <div id="recent-transactions"></div>
         </div>
       </div>
 
       <div class="owed">
         <div>
-          <h2>Owed to you</h2>
+          <h2 class="titled"><span class="emo h-violet" aria-hidden="true">🤝</span>Owed to you</h2>
           <p class="owed-number" id="sum-total">Rs 0.00</p>
           <p class="owed-note"><span id="sum-active-loans">0 active loans</span>, interest to today</p>
           <p id="owe-line" class="owe-line hidden">You owe <strong id="sum-borrowed">Rs 0.00</strong></p>
@@ -154,11 +171,11 @@
 
     <!-- ---- Entries ---- -->
     <section id="view-transactions" class="view page hidden">
-      <header class="view-header">
-        <h1>Entries</h1>
+      <header class="view-header h-blue">
+        <div class="page-title"><span class="emo h-blue big" aria-hidden="true">🧾</span><div><h1>Entries</h1><p>Everything you earned and spent, day by day</p></div></div>
         <div class="head-actions">
-          <button class="btn btn-outline" id="open-import">Import</button>
-          <button class="btn btn-primary" data-add-txn>New entry</button>
+          <button class="btn btn-outline" id="open-import"><span aria-hidden="true">📥</span>Import</button>
+          <button class="btn btn-primary" data-add-txn><span aria-hidden="true">＋</span>New entry</button>
         </div>
       </header>
 
@@ -172,28 +189,29 @@
         <input type="search" id="txn-search" placeholder="Search category or note" aria-label="Search entries">
       </div>
 
-      <p id="txn-totals" class="txn-totals" aria-live="polite"></p>
+      <dl id="txn-totals" class="stat-row" aria-live="polite"></dl>
       <div id="txn-list"></div>
     </section>
 
     <!-- ---- Plan ---- -->
     <section id="view-plan" class="view page hidden">
-      <header class="view-header"><h1>Plan</h1></header>
+      <header class="view-header h-violet">
+        <div class="page-title"><span class="emo h-violet big" aria-hidden="true">🎯</span><div><h1>Plan</h1><p>Budgets, accounts, bills and savings goals</p></div></div></header>
       <div class="columns">
         <div class="block">
-          <div class="block-head"><h2>Budgets this month</h2><div class="head-actions"><button class="btn-link" data-new="budget">Add</button></div></div>
+          <div class="block-head"><h2 class="titled"><span class="emo h-red" aria-hidden="true">🎯</span>Budgets this month</h2><div class="head-actions"><button class="btn-link" data-new="budget">Add</button></div></div>
           <div id="budgets-list"></div>
         </div>
         <div class="block">
-          <div class="block-head"><h2>Accounts</h2><div class="head-actions"><button class="btn-link hidden" id="add-transfer">Transfer</button><button class="btn-link" data-new="account">Add</button></div></div>
+          <div class="block-head"><h2 class="titled"><span class="emo h-blue" aria-hidden="true">🏦</span>Accounts</h2><div class="head-actions"><button class="btn-link hidden" id="add-transfer">Transfer</button><button class="btn-link" data-new="account">Add</button></div></div>
           <div id="accounts-list"></div>
         </div>
         <div class="block">
-          <div class="block-head"><h2>Recurring entries</h2><div class="head-actions"><button class="btn-link" data-new="recurring">Add</button></div></div>
+          <div class="block-head"><h2 class="titled"><span class="emo h-violet" aria-hidden="true">🔁</span>Recurring entries</h2><div class="head-actions"><button class="btn-link" data-new="recurring">Add</button></div></div>
           <div id="recurring-list"></div>
         </div>
         <div class="block">
-          <div class="block-head"><h2>Savings goals</h2><div class="head-actions"><button class="btn-link" data-new="goal">Add</button></div></div>
+          <div class="block-head"><h2 class="titled"><span class="emo h-yellow" aria-hidden="true">🏆</span>Savings goals</h2><div class="head-actions"><button class="btn-link" data-new="goal">Add</button></div></div>
           <div id="goals-list"></div>
         </div>
       </div>
@@ -201,22 +219,24 @@
 
     <!-- ---- Loans ---- -->
     <section id="view-loans" class="view page hidden">
-      <header class="view-header">
-        <h1>Loans</h1>
-        <button class="btn btn-primary" id="open-add-loan">New loan</button>
+      <header class="view-header h-orange">
+        <div class="page-title"><span class="emo h-orange big" aria-hidden="true">🤝</span><div><h1>Loans</h1><p>Money you lent and money you owe</p></div></div>
+        <button class="btn btn-primary" id="open-add-loan"><span aria-hidden="true">＋</span>New loan</button>
       </header>
       <div class="filter-row">
         <div class="segmented" id="loan-direction" role="group" aria-label="Loans to show">
-          <button class="seg-btn active" data-direction="lent">Lent out</button>
-          <button class="seg-btn" data-direction="borrowed">I owe</button>
+          <button class="seg-btn active" data-direction="lent"><span aria-hidden="true">📤</span> Lent out</button>
+          <button class="seg-btn" data-direction="borrowed"><span aria-hidden="true">📥</span> I owe</button>
         </div>
       </div>
+      <dl id="loan-stats" class="stat-row"></dl>
       <div id="loans-list" class="loans-list"></div>
     </section>
 
     <!-- ---- Reports ---- -->
     <section id="view-reports" class="view page hidden">
-      <header class="view-header"><h1>Reports</h1></header>
+      <header class="view-header h-teal">
+        <div class="page-title"><span class="emo h-teal big" aria-hidden="true">📊</span><div><h1>Reports</h1><p>See how your money moves over time</p></div></div></header>
       <div class="filter-row">
         <select id="report-period" aria-label="Period">
           <option value="year">This year</option>
@@ -225,32 +245,32 @@
           <option value="last">Last month</option>
           <option value="lastyear">Last year</option>
         </select>
-        <button class="btn btn-outline" id="print-report">Print or save PDF</button>
-        <a class="btn btn-outline" id="export-entries" href="/api/export/entries.csv" download>Entries for Excel</a>
-        <a class="btn btn-outline" id="export-loans" href="/api/export/loans.csv" download>Loans for Excel</a>
+        <button class="btn btn-outline" id="print-report"><span aria-hidden="true">🖨️</span>Print or save PDF</button>
+        <a class="btn btn-outline" id="export-entries" href="/api/export/entries.csv" download><span aria-hidden="true">📗</span>Entries for Excel</a>
+        <a class="btn btn-outline" id="export-loans" href="/api/export/loans.csv" download><span aria-hidden="true">📗</span>Loans for Excel</a>
       </div>
-      <dl id="report-summary" class="report-summary block"></dl>
+      <dl id="report-summary" class="report-summary stat-row"></dl>
       <div id="report-charts" class="columns">
         <div class="block">
-          <div class="chart-head"><h2>Month by month</h2><p class="legend"><span class="key in"></span>Money in <span class="key out"></span>Money out</p></div>
+          <div class="chart-head"><h2 class="titled"><span class="emo h-blue" aria-hidden="true">📊</span>Month by month</h2><p class="legend"><span class="key in"></span>Money in <span class="key out"></span>Money out</p></div>
           <div id="report-chart" class="flow-chart"></div>
         </div>
         <div class="block">
-          <div class="chart-head"><h2>Spending on</h2><select id="report-category" aria-label="Category"></select></div>
+          <div class="chart-head"><h2 class="titled"><span class="emo h-violet" aria-hidden="true">🔍</span>Spending on</h2><select id="report-category" aria-label="Category"></select></div>
           <div id="report-trend" class="flow-chart"></div>
         </div>
       </div>
       <div class="columns">
-        <div class="block"><h2>Spending by category</h2><div id="report-expenses"></div></div>
-        <div class="block"><h2>Income by category</h2><div id="report-income"></div></div>
+        <div class="block"><h2 class="titled"><span class="emo h-orange" aria-hidden="true">💸</span>Spending by category</h2><div id="report-expenses"></div></div>
+        <div class="block"><h2 class="titled"><span class="emo h-green" aria-hidden="true">💰</span>Income by category</h2><div id="report-income"></div></div>
       </div>
-      <div id="report-months-block" class="block"><h2>All months</h2><div id="report-months"></div></div>
+      <div id="report-months-block" class="block"><h2 class="titled"><span class="emo h-teal" aria-hidden="true">🗓️</span>All months</h2><div id="report-months"></div></div>
     </section>
 
     <!-- ---- Account ---- -->
     <section id="view-account" class="view page hidden">
-      <header class="view-header">
-        <h1>Account</h1>
+      <header class="view-header h-pink">
+        <div class="page-title"><span class="emo h-pink big" aria-hidden="true">⚙️</span><div><h1>Account</h1><p>Your password, plan, reminders and categories</p></div></div>
       </header>
 
       <div id="must-change-banner" class="notice hidden">
@@ -259,7 +279,7 @@
 
       <div class="columns account-columns">
         <div class="block">
-          <h2>Change password</h2>
+          <h2 class="titled"><span class="emo h-blue" aria-hidden="true">🔒</span>Change password</h2>
           <p class="hint">Signed in as <strong id="account-username">—</strong></p>
           <form id="pw-form" class="form">
             <label for="pw-current" id="pw-current-label">Current password</label>
@@ -274,13 +294,13 @@
         </div>
 
         <div id="plan-panel" class="block">
-          <h2>Plan and usage</h2>
+          <h2 class="titled"><span class="emo h-violet" aria-hidden="true">💎</span>Plan and usage</h2>
           <div id="plan-info" class="plan-info"></div>
           <div class="actions"><button class="btn btn-outline" id="open-plans">See plans</button></div>
         </div>
 
         <div id="reminders-panel" class="block">
-          <h2>Payment reminders</h2>
+          <h2 class="titled"><span class="emo h-orange" aria-hidden="true">⏰</span>Payment reminders</h2>
           <p id="push-status" class="hint"></p>
           <div class="actions">
             <button class="btn btn-primary" id="push-toggle">Turn on</button>
@@ -289,7 +309,7 @@
         </div>
 
         <div id="categories-panel" class="block">
-          <h2>My categories</h2>
+          <h2 class="titled"><span class="emo h-teal" aria-hidden="true">🏷️</span>My categories</h2>
           <form id="category-form" class="inline-form">
             <input type="text" id="category-name" aria-label="New category" placeholder="New category" maxlength="60" required>
             <select id="category-type" aria-label="Type"><option value="expense">Expense</option><option value="income">Income</option></select>
@@ -300,7 +320,7 @@
         </div>
 
         <div id="admin-panel" class="block hidden">
-          <h2>People</h2>
+          <h2 class="titled"><span class="emo h-pink" aria-hidden="true">👥</span>People</h2>
           <p class="hint">Each person only sees their own entries and loans. Add them here, hand over the temporary password, and they choose their own at first login.</p>
           <form id="newuser-form" class="inline-form">
             <input type="text" id="newuser-name" aria-label="New username" placeholder="New username" autocapitalize="none" spellcheck="false" required>
@@ -360,8 +380,8 @@
       <input type="hidden" id="txn-id">
       <p id="txn-linked" class="hint hidden">This interest comes from a loan payment. To change the amount or date, change the payment on the Loans page.</p>
       <div class="segmented full" id="txn-form-type" role="group" aria-label="Type">
-        <button type="button" class="seg-btn active" data-type="expense">Expense</button>
-        <button type="button" class="seg-btn" data-type="income">Income</button>
+        <button type="button" class="seg-btn active" data-type="expense"><span aria-hidden="true">💸</span> Expense</button>
+        <button type="button" class="seg-btn" data-type="income"><span aria-hidden="true">💰</span> Income</button>
       </div>
       <label for="txn-amount">Amount (Rs)</label>
       <input type="number" id="txn-amount" class="input-amount" inputmode="decimal" step="0.01" min="0.01" required placeholder="0.00">
@@ -486,13 +506,14 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/brand.js?v=14"></script>
-<script src="/js/app.js?v=14"></script>
-<script src="/js/loans.js?v=14"></script>
-<script src="/js/plan.js?v=14"></script>
-<script src="/js/reports.js?v=14"></script>
-<script src="/js/import.js?v=14"></script>
-<script src="/js/reminders.js?v=14"></script>
-<script src="/js/subscription.js?v=14"></script>
+<script src="/js/brand.js?v=15"></script>
+<script src="/js/icons.js?v=15"></script>
+<script src="/js/app.js?v=15"></script>
+<script src="/js/loans.js?v=15"></script>
+<script src="/js/plan.js?v=15"></script>
+<script src="/js/reports.js?v=15"></script>
+<script src="/js/import.js?v=15"></script>
+<script src="/js/reminders.js?v=15"></script>
+<script src="/js/subscription.js?v=15"></script>
 </body>
 </html>

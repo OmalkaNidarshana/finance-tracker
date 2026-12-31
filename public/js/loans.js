@@ -2,21 +2,23 @@
 (() => {
   'use strict';
   const { $, $$, api, fmt, toast, escapeHtml, formatDate, todayStr, openModal, closeModals, form, print, state } = window.App;
+  const Icons = window.Icons;
   let direction = 'lent';
 
   function dueLine(l) {
     const s = l.schedule;
     if (!s || !s.next) return '';
-    if (s.overdueSince) return `<span class="due late">Overdue: ${fmt(s.overdueAmount)} since ${formatDate(s.overdueSince)}</span>`;
-    return `<span class="due">Next: ${fmt(s.next.remaining)} on ${formatDate(s.next.date)}</span>`;
+    if (s.overdueSince) return `<span class="due late">⏰ Overdue: ${fmt(s.overdueAmount)} since ${formatDate(s.overdueSince)}</span>`;
+    return `<span class="due">📅 Next: ${fmt(s.next.remaining)} on ${formatDate(s.next.date)}</span>`;
   }
 
   async function load() {
     const all = await api('/api/loans');
     const loans = all.filter(l => l.direction === direction);
     const box = $('#loans-list');
+    renderStats(loans.filter(l => l.status === 'active'));
     if (!loans.length) {
-      box.innerHTML = `<p class="empty">${direction === 'lent' ? 'No loans yet. Use New loan to record money you lend.' : 'Nothing owed. Use New loan to record money you borrow.'}</p>`;
+      box.innerHTML = direction === 'lent' ? Icons.empty('🤝', 'No loans yet. Use New loan to record money you lend.') : Icons.empty('🎉', 'Nothing owed. Use New loan to record money you borrow.');
       return;
     }
     box.innerHTML = loans.map(l => {
@@ -25,8 +27,7 @@
       const lent = direction === 'lent';
       return `
       <button class="loan-card ${closed ? 'closed' : ''}" data-id="${l.id}">
-        <span class="loan-top"><span>${escapeHtml(l.borrower)}</span>${closed ? '<span class="pill">Settled</span>' : ''}</span>
-        <span class="loan-meta">${lent ? 'Lent' : 'Borrowed'} ${formatDate(l.start_date)}, ${l.annual_rate ? `${l.annual_rate}% a year` : 'interest-free'}</span>
+        <span class="loan-top">${Icons.avatar(l.borrower)}<span class="loan-who"><span>${escapeHtml(l.borrower)}</span><span class="loan-meta">${lent ? 'Lent' : 'Borrowed'} ${formatDate(l.start_date)}, ${l.annual_rate ? `${l.annual_rate}% a year` : 'interest-free'}</span></span>${closed ? '<span class="pill good">✅ Settled</span>' : l.schedule && l.schedule.overdueSince ? '<span class="pill bad">Late</span>' : ''}</span>
         <span class="loan-owed">${fmt(closed ? l.principal : l.calc.totalOutstanding)}</span>
         <span class="loan-meta">${closed ? 'fully repaid' : l.calc.accruedInterest ? `owed today, including ${fmt(l.calc.accruedInterest)} interest` : 'owed today'}</span>
         <span class="progress"><i style="width:${paid}%"></i></span>
@@ -37,13 +38,29 @@
     $$('.loan-card', box).forEach(card => card.addEventListener('click', () => openDetail(loans.find(l => l.id == card.dataset.id))));
   }
 
+  // Totals for the active loans being shown
+  function renderStats(active) {
+    const sum = (f) => active.reduce((s, l) => s + f(l), 0);
+    const late = active.filter(l => l.schedule && l.schedule.overdueSince);
+    const lent = direction === 'lent';
+    $('#loan-stats').innerHTML = active.length ? [
+      Icons.stat([lent ? '💰' : '💸', lent ? 'green' : 'orange'], lent ? 'Owed to you' : 'You owe', fmt(sum(l => l.calc.totalOutstanding)), `${active.length} active ${active.length === 1 ? 'loan' : 'loans'}`),
+      Icons.stat(['📈', 'violet'], 'Interest so far', fmt(sum(l => l.calc.accruedInterest)), 'not yet paid'),
+      late.length ? Icons.stat(['⏰', 'red'], 'Overdue', fmt(late.reduce((s, l) => s + l.schedule.overdueAmount, 0)), `${late.length} ${late.length === 1 ? 'loan' : 'loans'} late`)
+        : Icons.stat(['✅', 'teal'], 'Overdue', 'None', 'Everything is on time')
+    ].join('') : '';
+  }
+
   $('#loan-direction').addEventListener('click', (e) => {
     const btn = e.target.closest('.seg-btn');
     if (!btn) return;
-    direction = btn.dataset.direction;
-    $$('.seg-btn', e.currentTarget).forEach(b => b.classList.toggle('active', b === btn));
+    showDirection(btn.dataset.direction);
     load();
   });
+  function showDirection(value) {
+    direction = value;
+    $$('#loan-direction .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.direction === value));
+  }
 
   function editLoan(loan) {
     const lent = (loan ? loan.direction : direction) === 'lent';
@@ -89,9 +106,9 @@
     $('#loan-detail-body').innerHTML = `
       <div class="detail-owed">${lent ? 'Owed to you today' : 'You owe today'}<strong>${fmt(c.totalOutstanding)}</strong>${s && s.next && loan.status === 'active' ? dueLine(loan) : ''}</div>
       <div class="actions">
-        <button class="btn btn-outline" data-act="edit">Edit</button>
-        <button class="btn btn-outline" data-act="statement">Statement</button>
-        ${lent && loan.status === 'active' ? '<button class="btn btn-outline" data-act="whatsapp">WhatsApp reminder</button>' : ''}
+        <button class="btn btn-outline" data-act="edit"><span aria-hidden="true">✏️</span>Edit</button>
+        <button class="btn btn-outline" data-act="statement"><span aria-hidden="true">📄</span>Statement</button>
+        ${lent && loan.status === 'active' ? '<button class="btn btn-outline" data-act="whatsapp"><span aria-hidden="true">💬</span>WhatsApp reminder</button>' : ''}
       </div>
       <dl class="stats">
         <div><dt>Principal left</dt><dd>${fmt(c.outstandingPrincipal)}</dd></div>
@@ -190,5 +207,6 @@
       ${scheduleTable(loan).replace(/h3>/g, 'h2>')}`);
   }
 
+  window.App.newLoan = () => { showDirection('lent'); editLoan(null); };
   window.App.views.loans = load;
 })();

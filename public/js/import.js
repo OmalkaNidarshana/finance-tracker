@@ -77,7 +77,7 @@
     // A second number above 12 means month comes first
     const dates = table.slice(1).map(l => l[Number($('#imp-date').value)] || '');
     $('#imp-order').value = dates.some(d => /^\d{1,2}[/.-](1[3-9]|2\d|3[01])[/.-]/.test(d)) ? 'mdy' : 'dmy';
-    const cats = (type) => state.categories.filter(c => c.type === type).map(c => `<option>${escapeHtml(c.name)}</option>`).join('');
+    const cats = (type) => state.categories.filter(c => c.type === type).map(c => `<option value="${escapeHtml(c.name)}">${window.Icons.category(c.name, type)[0]} ${escapeHtml(c.name)}</option>`).join('');
     $('#imp-cat-out').innerHTML = cats('expense'); $('#imp-cat-out').value = 'Other Expense';
     $('#imp-cat-in').innerHTML = cats('income'); $('#imp-cat-in').value = 'Other Income';
     $('#imp-account').innerHTML = '<option value="">None</option>' + state.accounts.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');

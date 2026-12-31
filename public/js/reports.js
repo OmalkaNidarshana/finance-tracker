@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const { $, api, fmt, escapeHtml, formatDate, monthLabel, shiftMonth, todayStr, chartAxis, print, state } = window.App;
+  const Icons = window.Icons;
   let current = null;
 
   // Each period is compared with the one before it, or the same months a year earlier.
@@ -23,7 +24,7 @@
   function change(now, before) {
     if (!before) return now ? 'new' : 'no change';
     const pct = Math.round(((now - before) / before) * 100);
-    return pct === 0 ? 'no change' : `${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'}`;
+    return pct === 0 ? 'no change' : `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'}`;
   }
 
   async function load() {
@@ -42,18 +43,18 @@
     const f = (r) => { const i = total(r, 'income'), o = total(r, 'expense'); return { i, o, net: i - o }; };
     const a = f(rows), b = f(before);
     return `
-      <div><dt>Money in</dt><dd>${fmt(a.i)}</dd><p>${b.i ? change(a.i, b.i) : ''}</p></div>
-      <div><dt>Money out</dt><dd>${fmt(a.o)}</dd><p>${b.o ? change(a.o, b.o) : ''}</p></div>
-      <div><dt>${a.net < 0 ? 'Overspent' : 'Left over'}</dt><dd>${fmt(Math.abs(a.net))}</dd><p>${a.i ? `${Math.round((a.net / a.i) * 100)}% of income` : ''}</p></div>
+      ${Icons.stat(['💰', 'green'], 'Money in', fmt(a.i), b.i ? change(a.i, b.i) : '')}
+      ${Icons.stat(['💸', 'orange'], 'Money out', fmt(a.o), b.o ? change(a.o, b.o) : '')}
+      ${Icons.stat(a.net < 0 ? ['⚠️', 'red'] : ['🐷', 'pink'], a.net < 0 ? 'Overspent' : 'Left over', fmt(Math.abs(a.net)), a.i ? `${Math.round((a.net / a.i) * 100)}% of income` : '')}
       <p class="hint">${before.length ? `Compared with ${p.versus}` : `Nothing recorded for ${p.versus} to compare with`}</p>`;
   }
   function categoryTable(type) {
     const { rows, before } = current;
     const names = [...new Set([...rows, ...before].filter(r => r.type === type).map(r => r.category))]
       .map(c => ({ c, now: total(rows, type, c), was: total(before, type, c) })).sort((x, y) => y.now - x.now || y.was - x.was);
-    if (!names.length) return '<p class="empty">Nothing recorded.</p>';
+    if (!names.length) return Icons.empty('🍃', 'Nothing recorded.');
     return `<div class="table-wrap"><table><thead><tr><th>Category</th><th class="num">Now (Rs)</th><th class="num">Before (Rs)</th><th class="num">Change</th></tr></thead>
-      <tbody>${names.map(n => `<tr><td>${escapeHtml(n.c)}</td><td class="num">${plain(n.now)}</td><td class="num">${plain(n.was)}</td><td class="num">${change(n.now, n.was)}</td></tr>`).join('')}</tbody></table></div>`;
+      <tbody>${names.map(n => `<tr><td>${Icons.tile(Icons.category(n.c, type), 'small')}${escapeHtml(n.c)}</td><td class="num">${plain(n.now)}</td><td class="num">${plain(n.was)}</td><td class="num">${change(n.now, n.was)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   function monthTable() {
     const { rows, p } = current;

@@ -2,6 +2,8 @@
 (() => {
   'use strict';
   const { $, api, form, toast, escapeHtml, formatDate, openModal, state, showLogin } = window.App;
+  const LOOK = { free: ['🌱', 'green'], starter: ['🚀', 'blue'], plus: ['⭐', 'yellow'], unlimited: ['👑', 'violet'] };
+  const look = (id) => LOOK[id] || ['💎', 'teal'];
   const limitText = (p) => (p.limit === null ? 'Unlimited records' : `${p.limit} records in total`);
 
   // ---------------- Plan and usage (Account page) ----------------
@@ -10,7 +12,7 @@
     mine = await api('/api/plan');
     const pct = mine.limit === null ? 0 : Math.min(100, Math.round((mine.used / mine.limit) * 100));
     $('#plan-info').innerHTML = `
-      <p class="plan-name">${mine.name}<span>${mine.price ? `$${mine.price} a month` : mine.id === 'free' ? '$0' : ''}</span></p>
+      <p class="plan-name">${window.Icons.tile(look(mine.id))} ${mine.name}<span>${mine.price ? `$${mine.price} a month` : mine.id === 'free' ? '$0' : ''}</span></p>
       ${mine.limit === null ? `<p class="hint">Unlimited records. ${mine.used} added so far.</p>` : `
       <span class="progress ${pct >= 100 ? 'over' : pct >= 80 ? 'near' : ''}"><i style="width:${pct}%"></i></span>
       <p><strong>${mine.used} of ${mine.limit}</strong> records used, ${mine.left} left</p>
@@ -26,7 +28,7 @@
     const signedIn = !!state.me;
     $('#prices-list').innerHTML = plans.map(p => {
       const current = signedIn && mine && mine.id === p.id;
-      return `<div class="price ${current ? 'current' : ''}"><h3>${p.name}${current ? ' <span class="pill">Your plan</span>' : ''}</h3>
+      return `<div class="price h-${look(p.id)[1]} ${current ? 'current' : ''}"><h3>${window.Icons.tile(look(p.id))}${p.name}${current ? ' <span class="pill">Your plan</span>' : ''}</h3>
         <p class="price-amount">$${p.price}<span> a month</span></p><p>${limitText(p)}</p></div>`;
     }).join('');
     // Online payment is not connected yet: plans are changed by the admin

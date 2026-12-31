@@ -4,6 +4,7 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
+  const Icons = window.Icons;
   const CURRENCY = 'Rs';
   const fmt = (n) => {
     const v = Number(n || 0);
@@ -155,7 +156,7 @@
     sel.innerHTML = '';
     state.categories.filter(c => c.type === type).forEach(c => {
       const opt = document.createElement('option');
-      opt.value = c.name; opt.textContent = c.name;
+      opt.value = c.name; opt.textContent = `${Icons.category(c.name, type)[0]} ${c.name}`;
       sel.appendChild(opt);
     });
   }
@@ -170,16 +171,22 @@
     const month = state.month;
     $('#dash-month-label').textContent = monthLabel(month);
 
-    const [summary, loanSummary, rows, alerts] = await Promise.all([
-
+    const previous = shiftMonth(month, -1);
+    const [summary, loanSummary, rows, alerts, before, accounts] = await Promise.all([
       api(`/api/summary?month=${month}`),
       api('/api/loans/summary'),
       api(`/api/transactions?month=${month}`),
-      api('/api/alerts')
+      api('/api/alerts'),
+      api(`/api/transactions?month=${previous}`),
+      api('/api/accounts')
     ]);
     if (month !== state.month) return; // the user has already moved to another month
 
+    state.accounts = accounts;
+    greet();
     renderAlerts(alerts);
+    renderComparison(month, previous, summary, before);
+    renderInsights(month, summary, rows, accounts);
     const balance = fmt(summary.balance);
     $('#balance-label').textContent = summary.balance < 0 ? 'Overspent by' : 'Left over';
     $('#tally-balance').textContent = balance.replace('−', '');
@@ -207,19 +214,67 @@
     drawFlow();
   }
 
+  function greet() {
+    const hour = new Date().getHours();
+    const [text, emoji] = hour < 5 || hour >= 21 ? ['Good evening', '🌙'] : hour < 12 ? ['Good morning', '☀️'] : hour < 17 ? ['Good afternoon', '👋'] : ['Good evening', '🌆'];
+    $('#greeting').textContent = `${text}, ${state.me ? state.me.username : ''}`;
+    $('#greeting-emoji').textContent = emoji;
+  }
+
+  // Money in and out against the month before. The current month is compared up to the same day only.
+  function renderComparison(month, previous, summary, before) {
+    const today = todayStr();
+    const running = month === today.slice(0, 7);
+    const [y, m] = previous.split('-').map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
+    const cut = running ? Math.min(Number(today.slice(8)), lastDay) : lastDay;
+    const name = monthLabel(previous).slice(0, 3);
+    ['income', 'expense'].forEach(type => {
+      const was = before.filter(t => t.type === type && Number(t.txn_date.slice(8)) <= cut).reduce((s, t) => s + t.amount, 0);
+      const pct = was ? Math.round(((summary[type] - was) / was) * 100) : 0;
+      const when = cut < lastDay ? `by ${name} ${cut}` : `in ${name}`;
+      $(`#versus-${type}`).textContent = !was || month > today.slice(0, 7) ? '' : pct ? `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} than ${when}` : `About the same as ${when}`;
+    });
+    const share = summary.income ? Math.round((summary.expense / summary.income) * 100) : 0;
+    $('#spent-share').classList.toggle('hidden', !summary.income);
+    $('#spent-fill').style.width = `${Math.min(100, share)}%`;
+    $('#spent-text').textContent = `${share}% of your income spent`;
+  }
+
+  function renderInsights(month, summary, rows, accounts) {
+    const today = todayStr();
+    const [y, m] = month.split('-').map(Number);
+    const days = month === today.slice(0, 7) ? Number(today.slice(8)) : new Date(y, m, 0).getDate();
+    const top = summary.byCategory.find(r => r.type === 'expense'); // sorted, largest first
+    const spending = rows.filter(t => t.type === 'expense');
+    const kept = summary.income ? Math.round((summary.balance / summary.income) * 100) : 0;
+    $('#insights').innerHTML = [
+      Icons.stat(['🐷', 'pink'], 'Saved', summary.income ? `${Math.max(0, kept)}%` : '–', !summary.income ? 'No income yet' : kept < 0 ? 'Spent more than came in' : 'of your income'),
+      Icons.stat(['📆', 'blue'], 'Spent per day', month > today.slice(0, 7) ? '–' : fmt(summary.expense / days), `average, ${spending.length} ${spending.length === 1 ? 'purchase' : 'purchases'}`),
+      top ? Icons.stat(Icons.category(top.category, 'expense'), 'Most spent on', escapeHtml(top.category), fmt(top.total)) : Icons.stat(['✨', 'yellow'], 'Most spent on', '–', 'No spending yet'),
+      accounts.length ? Icons.stat(['🏦', 'teal'], 'In your accounts', fmt(accounts.reduce((s, a) => s + a.balance, 0)), `${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'}, today`)
+        : Icons.stat(['🧾', 'teal'], 'Entries', rows.length, 'this month')
+    ].join('');
+  }
+
+  $$('[data-quick]').forEach(btn => btn.addEventListener('click', () => {
+    if (btn.dataset.quick === 'loan') { setView('loans'); window.App.newLoan(); } else openTxnModal(null, btn.dataset.quick);
+  }));
+
   // Late or upcoming loan payments and budgets that are nearly used up
   function renderAlerts(alerts) {
     $('#alerts').classList.toggle('hidden', !alerts.length);
     $('#alerts-list').innerHTML = alerts.map(a => {
       if (a.kind === 'plan') {
         const left = Math.max(0, a.limit - a.used);
-        return `<button class="entry" data-view="account"><span><span class="entry-title">${left ? `${left} ${left === 1 ? 'record' : 'records'} left on your ${a.name} plan` : `No records left on your ${a.name} plan`}</span><span class="entry-sub ${left ? '' : 'late'}">${left ? 'Upgrade when you need more' : 'Upgrade to add more'}</span></span><span class="plan-value">${a.used} of ${a.limit}</span></button>`;
+        return `<button class="entry alert h-${left ? 'yellow' : 'red'}" data-view="account">${Icons.tile(['💎', left ? 'yellow' : 'red'])}<span><span class="entry-title">${left ? `${left} ${left === 1 ? 'record' : 'records'} left on your ${a.name} plan` : `No records left on your ${a.name} plan`}</span><span class="entry-sub ${left ? '' : 'late'}">${left ? 'Upgrade when you need more' : 'Upgrade to add more'}</span></span><span class="plan-value">${a.used} of ${a.limit}</span></button>`;
       }
       const loan = a.kind === 'loan';
       const over = !loan && a.spent > a.amount;
       const title = loan ? (a.direction === 'borrowed' ? `Pay ${a.name}` : `${a.name} owes you`) : `${a.name} budget`;
       const sub = loan ? `${a.late ? 'Overdue since' : 'Due'} ${formatDate(a.date)}` : over ? `Over by ${fmt(a.spent - a.amount)}` : `${fmt(a.amount - a.spent)} left this month`;
-      return `<button class="entry" data-view="${loan ? 'loans' : 'plan'}"><span><span class="entry-title">${escapeHtml(title)}</span><span class="entry-sub ${a.late || over ? 'late' : ''}">${sub}</span></span><span class="plan-value">${fmt(loan ? a.amount : a.spent)}</span></button>`;
+      const hue = a.late || over ? 'red' : 'yellow';
+      return `<button class="entry alert h-${hue}" data-view="${loan ? 'loans' : 'plan'}">${Icons.tile([loan ? (a.late ? '⏰' : '📅') : Icons.category(a.name, 'expense')[0], hue])}<span><span class="entry-title">${escapeHtml(title)}</span><span class="entry-sub ${a.late || over ? 'late' : ''}">${sub}</span></span><span class="plan-value">${fmt(loan ? a.amount : a.spent)}</span></button>`;
     }).join('');
   }
   $('#alerts-list').addEventListener('click', (e) => {
@@ -228,16 +283,17 @@
   });
 
   function renderBreakdown(box, rows, emptyText) {
-    if (!rows.length) { box.innerHTML = `<p class="empty">${emptyText}</p>`; return; }
+    if (!rows.length) { box.innerHTML = Icons.empty('🍃', emptyText); return; }
     const max = Math.max(...rows.map(r => r.total));
     const sum = rows.reduce((s, r) => s + r.total, 0);
     box.innerHTML = rows.map(r => `
       <div class="cat-row">
-        <div class="cat-top">
+        ${Icons.tile(Icons.category(r.category, r.type))}
+        <div><div class="cat-top">
           <span>${escapeHtml(r.category)}</span>
           <span>${fmt(r.total)}<small>${Math.round((r.total / sum) * 100)}%</small></span>
         </div>
-        <div class="cat-bar ${r.type}" style="width:${(r.total / max) * 100}%"></div>
+        <div class="cat-bar ${r.type}" style="width:${(r.total / max) * 100}%"></div></div>
       </div>
     `).join('');
   }
@@ -280,7 +336,7 @@
   function drawFlow() {
     const box = $('#flow-chart');
     if (!flow) return;
-    if (flow.empty) { box.innerHTML = '<p class="empty">Add an entry and this month\'s running total appears here.</p>'; return; }
+    if (flow.empty) { box.innerHTML = Icons.empty('🌱', 'Add an entry and this month\'s running total appears here.'); return; }
     const W = box.clientWidth, H = box.clientHeight;
     if (!W || !H) return;
     const L = 46, R = 10, T = 12, B = 30;
@@ -294,6 +350,7 @@
       <svg tabindex="0" role="img" aria-label="Running total by day. Money in reaches ${fmt(last.in)}, money out reaches ${fmt(last.out)}. Use the left and right arrow keys to read each day.">
         ${ticks.map(f => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(top * f)}" y2="${y(top * f)}"/><text x="${L - 8}" y="${y(top * f) + 4}" text-anchor="end">${compact(top * f)}</text>`).join('')}
         ${[1, 8, 15, 22, 29].filter(d => d <= flow.days).map(d => `<text x="${x(d)}" y="${H - 8}" text-anchor="${d === 29 ? 'end' : 'middle'}">${d === 1 ? `${mon} 1` : d}</text>`).join('')}
+        ${['in', 'out'].map(k => `<path class="area ${k}" d="${steps(k)}V${y(0)}Z"/>`).join('')}
         <path class="line in" d="${steps('in')}"/><path class="line out" d="${steps('out')}"/>
         <g class="hover" visibility="hidden"><line class="cross" y1="${T}" y2="${H - B}"/><circle class="dot in" r="5"/><circle class="dot out" r="5"/></g>
       </svg>
@@ -331,9 +388,10 @@
   // ---------------- Entry rows ----------------
   function entryRow(t, showDate) {
     const account = state.accounts.find(a => a.id === t.account_id);
-    const sub = [showDate ? formatDate(t.txn_date) : '', t.note ? escapeHtml(t.note) : '', account ? escapeHtml(account.name) : '', t.has_receipt ? 'Receipt' : ''].filter(Boolean).join(' · ');
+    const sub = [showDate ? formatDate(t.txn_date) : '', t.note ? escapeHtml(t.note) : '', account ? escapeHtml(account.name) : '', t.has_receipt ? '📎 Receipt' : ''].filter(Boolean).join(' · ');
     return `
       <button class="entry" data-id="${t.id}">
+        ${Icons.tile(Icons.category(t.category, t.type))}
         <span><span class="entry-title">${escapeHtml(t.category)}</span>${sub ? `<span class="entry-sub">${sub}</span>` : ''}</span>
         <span class="entry-amount ${t.type}">${fmt(t.amount)}</span>
       </button>`;
@@ -342,7 +400,7 @@
     $$('.entry', container).forEach(el => el.addEventListener('click', () => openTxnModal(rows.find(r => r.id == el.dataset.id))));
   }
   function renderEntries(container, rows, showDate) {
-    container.innerHTML = rows.length ? rows.map(t => entryRow(t, showDate)).join('') : '<p class="empty">Nothing recorded this month.</p>';
+    container.innerHTML = rows.length ? rows.map(t => entryRow(t, showDate)).join('') : Icons.empty('📝', 'Nothing recorded this month.');
     bindEntries(container, rows);
   }
 
@@ -371,14 +429,15 @@
     const box = $('#txn-list'), totals = $('#txn-totals');
     if (!rows.length) {
       totals.innerHTML = '';
-      box.innerHTML = `<p class="empty">${state.txnRows.length ? 'No entries match your search.' : 'No entries here yet. Use New entry to add one.'}</p>`;
+      box.innerHTML = state.txnRows.length ? Icons.empty('🔍', 'No entries match your search.') : Icons.empty('📝', 'No entries here yet. Use New entry to add one.');
       return;
     }
     const sum = (type) => rows.filter(t => t.type === type).reduce((s, t) => s + t.amount, 0);
     totals.innerHTML = `
-      <span>${rows.length} ${rows.length === 1 ? 'entry' : 'entries'}</span>
-      ${state.txnFilter.type !== 'expense' ? `<span>In <strong>${fmt(sum('income'))}</strong></span>` : ''}
-      ${state.txnFilter.type !== 'income' ? `<span>Out <strong>${fmt(sum('expense'))}</strong></span>` : ''}`;
+      ${Icons.stat(['🧾', 'blue'], 'Entries', rows.length)}
+      ${state.txnFilter.type !== 'expense' ? Icons.stat(['💰', 'green'], 'Money in', fmt(sum('income'))) : ''}
+      ${state.txnFilter.type !== 'income' ? Icons.stat(['💸', 'orange'], 'Money out', fmt(sum('expense'))) : ''}
+      ${state.txnFilter.type ? '' : Icons.stat(['⚖️', 'violet'], 'Difference', fmt(sum('income') - sum('expense')))}`;
 
     const days = new Map();
     rows.forEach(t => days.set(t.txn_date, [...(days.get(t.txn_date) || []), t]));
@@ -402,10 +461,10 @@
 
   // ---------------- Transaction modal ----------------
   let currentTxnType = 'expense';
-  function openTxnModal(txn) {
+  function openTxnModal(txn, type = 'expense') {
     $('#txn-form-error').classList.add('hidden');
     $('#txn-form').reset();
-    currentTxnType = txn ? txn.type : 'expense';
+    currentTxnType = txn ? txn.type : type;
     setTxnTypeUI(currentTxnType);
     fillAccountSelect(txn ? txn.account_id : null);
     showReceipt(txn);
@@ -556,8 +615,8 @@
   function renderCategories() {
     const own = state.categories.filter(c => c.own);
     $('#categories-list').innerHTML = own.length ? own.map(c => `
-      <div class="user-row"><div><span class="user-name">${escapeHtml(c.name)}</span><div class="user-meta">${c.type === 'income' ? 'Income' : 'Expense'}</div></div>
-      <button class="btn-link danger" data-id="${c.id}" aria-label="Remove ${escapeHtml(c.name)}">Remove</button></div>`).join('') : '<p class="empty">You are using the standard categories.</p>';
+      <div class="user-row">${Icons.tile(Icons.category(c.name, c.type))}<div class="user-main"><span class="user-name">${escapeHtml(c.name)}</span><div class="user-meta">${c.type === 'income' ? 'Income' : 'Expense'}</div></div>
+      <button class="btn-link danger" data-id="${c.id}" aria-label="Remove ${escapeHtml(c.name)}">Remove</button></div>`).join('') : Icons.empty('🏷️', 'You are using the standard categories.');
   }
   $('#category-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -625,7 +684,8 @@
         ${u.is_admin ? '' : `<button class="btn-link danger" data-act="delete" data-id="${u.id}" data-name="${escapeHtml(u.username)}">Delete</button>`}`;
       return `
       <div class="user-row ${u.disabled ? 'is-disabled' : ''}">
-        <div>
+        ${Icons.avatar(u.username)}
+        <div class="user-main">
           <span class="user-name">${escapeHtml(u.username)}</span> ${tags}
           <div class="user-meta">${u.email ? `${escapeHtml(u.email)} · ` : ''}${u.entries} entries · ${u.loans} loans${u.is_admin ? '' : ` · ${u.plan.used}${u.plan.limit === null ? '' : ` of ${u.plan.limit}`} records used${u.plan.until ? `, until ${formatDate(u.plan.until)}` : ''}`}</div>
         </div>
