@@ -150,7 +150,7 @@ input::placeholder { color: var(--muted-strong); }
 .demo-bar div { display: flex; align-items: center; gap: 16px; }
 .demo-bar .btn { background: #142B45; color: #fff; }
 .demo-bar .btn-link { color: #142B45; text-decoration: underline; text-underline-offset: 3px; }
-.demo :is([data-view=account], #logout-btn, #repay-form, #repay-title, #txn-form .modal-actions, .btn-link.danger, #txn-receipt, #receipt-label) { display: none; }
+.demo :is([data-view=account], #logout-btn, #repay-form, #repay-title, #txn-form .modal-actions, .btn-link.danger, .btn-danger, #txn-receipt, #receipt-label) { display: none; }
 
 /* ===================== Top bar ===================== */
 .topbar {

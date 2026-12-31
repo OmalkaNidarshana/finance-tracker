@@ -62,6 +62,14 @@
     $$('#loan-direction .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.direction === value));
   }
 
+  // Used by the Delete buttons in the loan window and in its edit form
+  const deleteText = (loan) => `Delete the loan for ${loan.borrower} and its payment history? This cannot be undone. Income or expense entries already recorded stay.`;
+  async function removeLoan(loan) {
+    await api(`/api/loans/${loan.id}`, { method: 'DELETE' });
+    toast('Loan deleted');
+    load();
+  }
+
   function editLoan(loan) {
     const lent = (loan ? loan.direction : direction) === 'lent';
     form({
@@ -83,8 +91,8 @@
         toast(loan ? 'Loan updated' : 'Loan recorded');
         load();
       },
-      deleteText: loan && `Delete the loan for ${loan.borrower} and its payment history? Income or expense entries already recorded stay.`,
-      onDelete: async () => { await api(`/api/loans/${loan.id}`, { method: 'DELETE' }); toast('Loan deleted'); load(); }
+      deleteText: loan && deleteText(loan),
+      onDelete: () => removeLoan(loan)
     });
   }
   $('#open-add-loan').addEventListener('click', () => editLoan(null));
@@ -109,6 +117,7 @@
         <button class="btn btn-outline" data-act="edit"><span aria-hidden="true">✏️</span>Edit</button>
         <button class="btn btn-outline" data-act="statement"><span aria-hidden="true">📄</span>Statement</button>
         ${lent && loan.status === 'active' ? '<button class="btn btn-outline" data-act="whatsapp"><span aria-hidden="true">💬</span>WhatsApp reminder</button>' : ''}
+        <button class="btn btn-danger" data-act="delete"><span aria-hidden="true">🗑️</span>Delete</button>
       </div>
       <dl class="stats">
         <div><dt>Principal left</dt><dd>${fmt(c.outstandingPrincipal)}</dd></div>
@@ -142,6 +151,11 @@
       const btn = e.target.closest('button');
       if (!btn) return;
       if (btn.dataset.act === 'edit') { closeModals(); editLoan(loan); }
+      if (btn.dataset.act === 'delete') {
+        if (!confirm(deleteText(loan))) return;
+        btn.disabled = true;
+        try { await removeLoan(loan); closeModals(); } catch (err) { toast(err.message); btn.disabled = false; }
+      }
       if (btn.dataset.act === 'statement') statement(loan);
       if (btn.dataset.act === 'whatsapp') window.open(whatsappLink(loan), '_blank', 'noopener');
       if (btn.dataset.del) {
