@@ -3,7 +3,9 @@ const rateLimit = require('express-rate-limit');
 const db = require('../db');
 const mail = require('../lib/mail');
 const plans = require('../lib/plans');
-const { readEmail } = require('./signup');
+const { readEmail, sendAccess } = require('./signup');
+
+const NOTIFY = process.env.ACCESS_REQUEST_EMAIL || 'info@anovextechnologies.com';
 
 const SIZES = ['', 'Just me', '2-10', '11-50', '51-200', 'More than 200'];
 const text = (v, max) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
@@ -25,8 +27,7 @@ function register(app, requireAdmin, createUser) {
     if (typeof r.plan !== 'string' || !plans.byId(r.plan)) return bad(res, 'Choose a plan');
     db.prepare(`INSERT INTO access_requests (name, email, phone, company, job_title, company_size, plan, message)
       VALUES (@name, @email, @phone, @company, @job_title, @company_size, @plan, @message)`).run(r);
-    const to = process.env.ACCESS_REQUEST_EMAIL;
-    if (to) mail.send(to, 'New access request', `${r.name} (${r.email}) asked for access.\n\nPhone: ${r.phone || '-'}\nCompany: ${r.company || '-'}\nPlan: ${plans.byId(r.plan).name}\nMessage: ${r.message || '-'}\n\nApprove or decline it on the Account page.`);
+    mail.send(NOTIFY, 'New access request', `${r.name} (${r.email}) asked for access.\n\nPhone: ${r.phone || '-'}\nCompany: ${r.company || '-'}\nRole: ${r.job_title || '-'}\nCompany size: ${r.company_size || '-'}\nPlan: ${plans.byId(r.plan).name}\nMessage: ${r.message || '-'}\n\nApprove or decline it on the Account page. Replying to this email writes to them.`, { replyTo: r.email });
     res.json({ ok: true });
   });
 
@@ -38,25 +39,22 @@ function register(app, requireAdmin, createUser) {
     res.json(db.prepare("SELECT * FROM access_requests ORDER BY status <> 'new', id DESC LIMIT 200").all().map((r) => ({ ...r, plan_name: (plans.byId(r.plan) || { name: r.plan }).name })));
   });
 
-  // Creates the account with a temporary password, on the plan the admin chose
-  app.post('/api/admin/access-requests/:id/approve', requireAdmin, (req, res) => {
+  // Creates the account on the plan the admin chose, and emails the person their temporary password and link
+  app.post('/api/admin/access-requests/:id/approve', requireAdmin, async (req, res) => {
     const r = find(req.params.id);
     if (!r) return missing(res);
     if (r.status !== 'new') return bad(res, 'This request was already answered');
-    const { username, plan } = req.body || {};
+    const { plan } = req.body || {};
     if (typeof plan !== 'string' || !plans.byId(plan)) return bad(res, 'Choose a plan');
-    const owner = db.prepare('SELECT username FROM users WHERE email = ?').get(r.email);
-    if (owner) return bad(res, `${r.email} already has an account: ${owner.username}`);
     const made = db.transaction(() => {
-      const user = createUser(username, r.email);
+      const user = createUser(r.email);
       if (user.error) return user;
       plans.setPlan(user.id, plan);
-      db.prepare('DELETE FROM signups WHERE email = ?').run(r.email); // a sign-up waiting for the same address is no longer needed
       setStatus(r.id, 'approved');
       return user;
     })();
     if (made.error) return bad(res, made.error);
-    res.json(made);
+    res.json({ ...made, emailed: await sendAccess(made, true) });
   });
   app.post('/api/admin/access-requests/:id/decline', requireAdmin, (req, res) => {
     const r = find(req.params.id);

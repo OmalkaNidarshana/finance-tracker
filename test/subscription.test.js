@@ -40,7 +40,7 @@ test('record limits', async (t) => {
   const s = await start(3467, dir);
   t.after(s.stop);
   const admin = await s.login('admin', 'admin-pass');
-  const { id, tempPassword } = (await admin('POST', '/api/admin/users', { username: 'sara' })).data;
+  const { id, tempPassword } = (await admin('POST', '/api/admin/users', { email: 'sara@example.com' })).data;
   const sara = await s.login('sara', tempPassword);
   await sara('POST', '/api/me/password', { current: tempPassword, next: 'sara-pass-1' });
   const plan = async () => (await sara('GET', '/api/plan')).data;
@@ -100,26 +100,26 @@ test('sign-up and password reset by email', async (t) => {
   const box = await mailbox();
   t.after(box.close);
   const dir = tempDir();
-  const s = await start(3468, dir, { SMTP_URL: box.url, MAIL_FROM: 'app@example.com', APP_URL: 'https://app.example/' });
+  const s = await start(3468, dir, { SMTP_URL: box.url, MAIL_FROM: 'app@example.com', APP_URL: 'https://app.example/', PUBLIC_SIGNUP: 'true' });
   t.after(s.stop);
   const anon = await s.login('nobody', 'x');
-  const me = { username: 'nimal', email: 'Nimal@Example.com', password: 'nimal-pass-1' };
+  const me = { email: 'Nimal@Example.com', password: 'nimal-pass-1' };
   const token = (mail, kind) => mail.match(new RegExp(`https://app\\.example/\\?${kind}=([\\w-]+)`))[1];
 
-  for (const wrong of [{ username: 'a' }, { username: 'ADMIN' }, { email: 'nope' }, { email: 'a@b.c, d@e.f' }, { password: 'short' }]) {
+  for (const wrong of [{ email: 'nope' }, { email: 'a@b.c, d@e.f' }, { password: 'short' }]) {
     assert.equal((await anon('POST', '/api/signup', { ...me, ...wrong })).status, 400, JSON.stringify(wrong));
   }
   assert.equal((await anon('POST', '/api/signup', me)).status, 200);
   const link = token(await box.next(1), 'confirm');
-  assert.equal((await (await s.login(me.username, me.password))('GET', '/api/me')).data.authed, false); // not before confirming
+  assert.equal((await (await s.login(me.email, me.password))('GET', '/api/me')).data.authed, false); // not before confirming
   assert.equal((await anon('POST', '/api/signup/confirm', { token: 'x' })).status, 400);
-  assert.equal((await anon('POST', '/api/signup/confirm', { token: link })).data.username, 'nimal');
+  assert.equal((await anon('POST', '/api/signup/confirm', { token: link })).data.email, 'nimal@example.com');
   assert.equal((await anon('POST', '/api/signup/confirm', { token: link })).status, 400); // works once
-  const nimal = await s.login(me.username, me.password);
+  const nimal = await s.login(me.email, me.password);
   assert.deepEqual([(await nimal('GET', '/api/me')).data.isAdmin, (await nimal('GET', '/api/plan')).data.id], [false, 'free']);
 
   // An address that is already used gets the same answer, but no confirmation link
-  assert.deepEqual((await anon('POST', '/api/signup', { ...me, username: 'other' })).data, { ok: true });
+  assert.deepEqual((await anon('POST', '/api/signup', me)).data, { ok: true });
   assert.ok(!(await box.next(2)).includes('confirm='));
 
   // Reset: unknown addresses look the same, and the old password and sessions stop working
@@ -142,4 +142,67 @@ test('sign-up and password reset by email', async (t) => {
   assert.equal((await anon('POST', '/api/password/reset', { token: late, password: 'new-pass-44' })).status, 400);
   let last; for (let i = 0; i < 5; i++) last = await anon('POST', '/api/password/forgot', { email: 'who@example.com' });
   assert.equal(last.status, 429);
+});
+
+test('access by email: request, approval, temporary password and link', async (t) => {
+  const box = await mailbox();
+  t.after(box.close);
+  const s = await start(3469, tempDir(), { SMTP_URL: box.url, MAIL_FROM: 'app@example.com', APP_URL: 'https://app.example', ACCESS_REQUEST_EMAIL: '' });
+  t.after(s.stop);
+  const anon = await s.login('nobody', 'x');
+  const link = (mail) => mail.match(/https:\/\/app\.example\/\?reset=([\w-]+)/)[1];
+  const works = async (name, pw) => (await (await s.login(name, pw))('GET', '/api/me')).data.authed;
+
+  // Email alone does not open public sign-up, which would skip the approval
+  const { signup, reset } = (await anon('GET', '/api/plans')).data;
+  assert.deepEqual([signup, reset], [false, true]);
+  assert.equal((await anon('POST', '/api/signup', { email: 'a@example.com', password: 'long-enough-1' })).status, 404);
+
+  // We hear about a request, and can answer the person directly
+  await anon('POST', '/api/access-requests', { name: 'Sara Silva', email: 'sara@example.com', plan: 'plus' });
+  const note = await box.next(1);
+  assert.match(note, /^To: info@anovextechnologies\.com/m);
+  assert.match(note, /^Reply-To: sara@example\.com/m);
+
+  // Approving emails the temporary password and the link
+  const admin = await s.login('admin', 'admin-pass');
+  const [request] = (await admin('GET', '/api/admin/access-requests')).data;
+  const made = (await admin('POST', `/api/admin/access-requests/${request.id}/approve`, { plan: 'plus' })).data;
+  assert.equal(made.emailed, true);
+  const invite = await box.next(2);
+  assert.match(invite, /^To: sara@example\.com/m);
+  assert.ok(invite.includes(made.tempPassword));
+  assert.equal(await works('SARA@example.com', made.tempPassword), true);
+  assert.equal((await anon('POST', '/api/password/reset', { token: link(invite), password: 'sara-pass-1' })).status, 200);
+  assert.equal(await works('sara@example.com', made.tempPassword), false);
+  const sara = await s.login('sara@example.com', 'sara-pass-1');
+  assert.equal((await sara('GET', '/api/me')).data.mustChangePassword, false);
+
+  // Choosing a password after logging in with the temporary one also ends the link
+  const again = (await admin('POST', `/api/admin/users/${made.id}/reset`)).data;
+  const second = link(await box.next(3));
+  const sara2 = await s.login('sara@example.com', again.tempPassword);
+  assert.equal((await sara2('POST', '/api/me/password', { current: again.tempPassword, next: 'sara-pass-2' })).status, 200);
+  assert.equal((await anon('POST', '/api/password/reset', { token: second, password: 'stolen-pass-1' })).status, 400);
+
+  // The same name at another address is a different person; the same address is refused
+  assert.equal((await admin('POST', '/api/admin/users', { email: 'Sara@example.com' })).status, 400);
+  assert.equal((await admin('POST', '/api/admin/users', { email: 'sara@other.example' })).data.username, 'sara2');
+
+  // An older account gets an email to log in with, and its username keeps working
+  const adminId = (await admin('GET', '/api/admin/users')).data.find((u) => u.is_admin).id;
+  const setEmail = (call, email) => call('POST', `/api/admin/users/${adminId}/email`, { email });
+  assert.equal((await setEmail(sara2, 'x@example.com')).status, 403);
+  for (const wrong of ['nope', 'sara@example.com']) assert.equal((await setEmail(admin, wrong)).status, 400);
+  assert.equal((await setEmail(admin, 'Boss@Example.com')).data.email, 'boss@example.com');
+  for (const name of ['boss@example.com', 'admin']) assert.equal(await works(name, 'admin-pass'), true);
+});
+
+test('a failed email is reported to the admin', async (t) => {
+  const s = await start(3470, tempDir(), { SMTP_URL: 'smtp://127.0.0.1:1', MAIL_FROM: 'app@example.com', APP_URL: 'https://app.example' });
+  t.after(s.stop);
+  const admin = await s.login('admin', 'admin-pass');
+  const made = await admin('POST', '/api/admin/users', { email: 'sara@example.com' });
+  assert.deepEqual([made.status, made.data.emailed], [200, false]);
+  assert.ok(made.data.tempPassword);
 });

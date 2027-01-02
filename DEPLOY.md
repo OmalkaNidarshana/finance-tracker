@@ -144,7 +144,39 @@ for personal use, just not encrypted in transit.
 The session cookie is marked `secure` automatically when the site is opened over
 HTTPS. This relies on the `X-Forwarded-Proto` line in the Nginx config above.
 
-## 8. Everyday use
+## 8. Set up email
+
+The app sends temporary passwords, password links and access request notices
+through an email service (SMTP). You need two things:
+
+1. **A mailbox that receives** `info@anovextechnologies.com`, from a provider such as
+   Google Workspace, Zoho Mail or Microsoft 365. The provider gives you **MX** records
+   to add to the domain's DNS (Route 53). Without them, mail to that address is lost.
+2. **An SMTP login that sends.** The same provider usually offers one (create an "app
+   password" for it), or use a sending service such as Amazon SES. Add the **SPF** and
+   **DKIM** records it gives you, or messages will land in spam.
+
+Lightsail blocks outgoing port 25, so use port 465 (`smtps://`) or 587 (`smtp://`).
+Then add to `.env`:
+
+```
+SMTP_URL=smtps://info%40anovextechnologies.com:APP_PASSWORD@SMTP_SERVER:465
+MAIL_FROM=Anovex Finance <info@anovextechnologies.com>
+APP_URL=https://anovexfinance.com
+ACCESS_REQUEST_EMAIL=info@anovextechnologies.com
+```
+
+`%40` is the @ sign in the user name. Test it, then restart:
+
+```bash
+node scripts/test-email.js info@anovextechnologies.com
+sudo systemctl restart ledger
+```
+
+Finally log in with your old username, open **Account**, and use **Add email** on your
+own account and on everyone who has none. From then on they log in with that email.
+
+## 9. Everyday use
 
 - Open `http://YOUR_STATIC_IP` (or your domain) in your phone's browser, then
   **"Add to Home Screen"** — the app installs as a PWA and opens full-screen
@@ -173,5 +205,5 @@ cd /home/ubuntu/finance-tracker
 node scripts/reset-user-password.js admin "your-new-password"
 ```
 
-Use your own admin name if you set `ADMIN_USERNAME`. Anyone else's password can be
+You can use your email in place of `admin`. Anyone else's password can be
 reset by the admin from the Account page.

@@ -83,7 +83,7 @@
   async function showApp() {
     $('#login-screen').classList.add('hidden');
     $('#app').classList.remove('hidden');
-    $('#account-username').textContent = state.me.username;
+    $('#account-username').textContent = state.me.email || state.me.username;
     document.body.classList.toggle('demo', isDemo());
     $$('#admin-panel, #requests-panel').forEach(p => p.classList.toggle('hidden', !state.me.isAdmin || state.me.mustChangePassword));
     if (state.me.mustChangePassword) { lockToAccount(); return; }
@@ -613,7 +613,7 @@
 
   // ---------------- Account & people ----------------
   async function loadAccount() {
-    $('#account-username').textContent = state.me ? state.me.username : '';
+    $('#account-username').textContent = state.me ? state.me.email || state.me.username : '';
     const locked = !state.me || state.me.mustChangePassword;
     $$('#reminders-panel, #categories-panel, #plan-panel').forEach(p => p.classList.toggle('hidden', locked));
     if (locked) return;
@@ -688,7 +688,9 @@
         u.disabled ? '<span class="pill">Disabled</span>' : '',
         u.must_change_password ? '<span class="pill">Temp password</span>' : ''
       ].join('');
-      const actions = isMe ? '<span class="hint">That\'s you</span>' : `
+      const emailBtn = `<button class="btn-link" data-act="email" data-id="${u.id}">${u.email ? 'Change email' : 'Add email'}</button>`;
+      const actions = isMe ? `<span class="hint">That's you</span>${emailBtn}` : `
+        ${emailBtn}
         ${u.is_admin ? '' : `<button class="btn-link" data-act="plan" data-id="${u.id}" data-name="${escapeHtml(u.username)}">Plan</button>`}
         <button class="btn-link" data-act="reset" data-id="${u.id}" data-name="${escapeHtml(u.username)}">Reset password</button>
         <button class="btn-link ${u.disabled ? '' : 'danger'}" data-act="${u.disabled ? 'enable' : 'disable'}" data-id="${u.id}" data-name="${escapeHtml(u.username)}">${u.disabled ? 'Enable' : 'Disable'}</button>
@@ -698,7 +700,7 @@
         ${Icons.avatar(u.username)}
         <div class="user-main">
           <span class="user-name">${escapeHtml(u.username)}</span> ${tags}
-          <div class="user-meta">${u.email ? `${escapeHtml(u.email)} · ` : ''}${u.entries} entries · ${u.loans} loans${u.is_admin ? '' : ` · ${u.plan.used}${u.plan.limit === null ? '' : ` of ${u.plan.limit}`} records used${u.plan.until ? `, until ${formatDate(u.plan.until)}` : ''}`}</div>
+          <div class="user-meta">${u.email ? escapeHtml(u.email) : 'No email: logs in with the username'} · ${u.entries} entries · ${u.loans} loans${u.is_admin ? '' : ` · ${u.plan.used}${u.plan.limit === null ? '' : ` of ${u.plan.limit}`} records used${u.plan.until ? `, until ${formatDate(u.plan.until)}` : ''}`}</div>
         </div>
         <div class="user-actions">${actions}</div>
       </div>`;
@@ -719,10 +721,27 @@
     });
   }
 
-  function showTempPassword(username, pw, title) {
+  function editEmail(user) {
+    form({
+      title: `Email for ${user.username}`,
+      fields: [{ id: 'email', label: 'Email', type: 'email', value: user.email || '', autocomplete: 'off', required: true, max: 254, hint: 'They log in with this address, and password emails go to it. Check it carefully.' }],
+      onSubmit: async (v) => {
+        await api(`/api/admin/users/${user.id}/email`, { method: 'POST', body: v });
+        state.me = await api('/api/me'); // it may be the admin's own
+        toast('Email saved');
+        loadAccount();
+      }
+    });
+  }
+
+  // "made" is the server's answer: the person, their temporary password, and whether it was emailed to them
+  function showTempPassword(made, title) {
+    const who = made.email || made.username;
     $('#temp-title').textContent = title;
-    $('#temp-user').textContent = username;
-    $('#temp-pw').textContent = pw;
+    $('#temp-hint').textContent = made.emailed
+      ? `We emailed ${who} this temporary password and a link to create their own. You do not need to do anything else.`
+      : `No email was sent. Give this to ${who} yourself now. It is shown only once, and they must change it when they first log in.`;
+    $('#temp-pw').textContent = made.tempPassword;
     openModal('#temp-modal', '#temp-copy');
   }
 
@@ -731,9 +750,9 @@
     const errBox = $('#newuser-error');
     errBox.classList.add('hidden');
     try {
-      const r = await api('/api/admin/users', { method: 'POST', body: { username: $('#newuser-name').value.trim() } });
-      $('#newuser-name').value = '';
-      showTempPassword(r.username, r.tempPassword, 'Account created');
+      const r = await api('/api/admin/users', { method: 'POST', body: { email: $('#newuser-email').value.trim() } });
+      $('#newuser-email').value = '';
+      showTempPassword(r, 'Account created');
       loadUsers();
     } catch (err) {
       errBox.textContent = err.message;
@@ -747,11 +766,12 @@
     const { act, id, name } = btn.dataset;
     try {
       if (act === 'plan') { await window.App.editPlan(users.find(u => u.id == id), loadUsers); return; }
+      if (act === 'email') { editEmail(users.find(u => u.id == id)); return; }
       if (act === 'delete') { deleteUser(id, name); return; }
       if (act === 'reset') {
         if (!confirm(`Reset ${name}'s password? They will be signed out everywhere.`)) return;
         const r = await api(`/api/admin/users/${id}/reset`, { method: 'POST' });
-        showTempPassword(r.username, r.tempPassword, 'Password reset');
+        showTempPassword(r, 'Password reset');
       } else {
         const disable = act === 'disable';
         if (disable && !confirm(`Disable ${name}? They will be signed out and unable to log in. Their data is kept.`)) return;

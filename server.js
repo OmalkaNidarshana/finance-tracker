@@ -88,7 +88,7 @@ function tempPassword() {
 function loadSessionUser(req) {
   const s = req.session;
   if (!s || !s.userId) return null;
-  const u = db.prepare('SELECT id, username, is_admin, is_demo, disabled, must_change_password, session_version FROM users WHERE id = ?').get(s.userId);
+  const u = db.prepare('SELECT id, username, email, is_admin, is_demo, disabled, must_change_password, session_version FROM users WHERE id = ?').get(s.userId);
   if (!u || u.disabled || u.session_version !== s.sv) return null;
   return u;
 }
@@ -117,9 +117,11 @@ function requireAdmin(req, res, next) {
 // ---------- Auth routes ----------
 app.post('/api/login', loginLimiter, (req, res) => {
   const { username, password } = req.body || {};
-  const u = username ? db.prepare('SELECT * FROM users WHERE username = ?').get(String(username).trim()) : null;
+  // People log in with their email. Usernames still work, for accounts that have no email yet.
+  const name = String(username || '').trim();
+  const u = db.prepare('SELECT * FROM users WHERE email = ?').get(name.toLowerCase()) || db.prepare('SELECT * FROM users WHERE username = ?').get(name);
   const ok = bcrypt.compareSync(String(password || ''), u ? u.password_hash : DUMMY_HASH);
-  if (!u || !ok || u.disabled) return res.status(401).json({ error: 'Incorrect username or password' });
+  if (!u || !ok || u.disabled) return res.status(401).json({ error: 'Incorrect email or password' });
   req.session = { userId: u.id, sv: u.session_version };
   res.json({ ok: true });
 });
@@ -142,7 +144,7 @@ app.get('/api/me', (req, res) => {
   if (!u) return res.json({ authed: false });
   if (u.is_demo) { demo.open(); return res.json({ authed: true, username: 'Guest', isAdmin: false, isDemo: true, mustChangePassword: false }); }
   if (!u.must_change_password) runRecurring(u.id); // the app asks for this on opening, so entries due today are ready
-  res.json({ authed: true, username: u.username, isAdmin: !!u.is_admin, mustChangePassword: !!u.must_change_password });
+  res.json({ authed: true, username: u.username, email: u.email, isAdmin: !!u.is_admin, mustChangePassword: !!u.must_change_password });
 });
 
 app.post('/api/me/password', requireAuth, (req, res) => {
@@ -154,6 +156,7 @@ app.post('/api/me/password', requireAuth, (req, res) => {
   const newVersion = req.user.session_version + 1;
   db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, session_version = ? WHERE id = ?')
     .run(bcrypt.hashSync(String(next), 10), newVersion, req.user.id);
+  db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(req.user.id); // an emailed link must not work after this
   req.session = { userId: req.user.id, sv: newVersion }; // keep this device signed in, sign out the rest
   res.json({ ok: true });
 });
@@ -180,32 +183,55 @@ app.post('/api/admin/users/:id/plan', requireAdmin, (req, res) => {
   res.json(plans.planOf(target.id));
 });
 
+const emailTaken = (email) => !!db.prepare('SELECT 1 FROM users WHERE email = ?').get(email);
+
 // Returns { error }, or the new person with a temporary password. Also used when an access request is approved.
-function createUser(name, email = null) {
-  const username = String(name || '').trim();
-  if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) return { error: 'Username must be 3-32 characters: letters, numbers, . _ -' };
-  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return { error: 'That username is already taken' };
+function createUser(address) {
+  const email = signup.readEmail(address);
+  if (!email) return { error: 'Enter a valid email address' };
+  if (emailTaken(email)) return { error: `${email} already has an account` };
+  const username = signup.freeUsername(email);
   const pw = tempPassword();
   const info = db.prepare('INSERT INTO users (username, email, password_hash, must_change_password) VALUES (?, ?, ?, 1)')
     .run(username, email, bcrypt.hashSync(pw, 10));
-  return { id: info.lastInsertRowid, username, tempPassword: pw };
+  db.prepare('DELETE FROM signups WHERE email = ?').run(email); // a sign-up waiting for the same address is no longer needed
+  return { id: info.lastInsertRowid, username, email, tempPassword: pw };
 }
-app.post('/api/admin/users', requireAdmin, (req, res) => {
-  const made = createUser((req.body || {}).username);
+app.post('/api/admin/users', requireAdmin, async (req, res) => {
+  const made = createUser((req.body || {}).email);
   if (made.error) return res.status(400).json(made);
-  res.json(made);
+  res.json({ ...made, emailed: await signup.sendAccess(made, true) });
 });
 
-app.post('/api/admin/users/:id/reset', requireAdmin, (req, res) => {
+// Adds or changes the email a person logs in with, also for the admin's own account
+app.post('/api/admin/users/:id/email', requireAdmin, (req, res) => {
+  const target = db.prepare('SELECT id, email FROM users WHERE id = ? AND is_demo = 0').get(req.params.id);
+  if (!target) return res.status(404).json({ error: 'User not found' });
+  const email = signup.readEmail((req.body || {}).email);
+  if (!email) return res.status(400).json({ error: 'Enter a valid email address' });
+  if (email !== target.email) {
+    if (emailTaken(email)) return res.status(400).json({ error: `${email} already has an account` });
+    db.transaction(() => {
+      db.prepare('UPDATE users SET email = ? WHERE id = ?').run(email, target.id);
+      db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(target.id); // links sent to the old address stop working
+      db.prepare('DELETE FROM signups WHERE email = ?').run(email);
+    })();
+  }
+  res.json({ email });
+});
+
+app.post('/api/admin/users/:id/reset', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (id === req.user.id) return res.status(400).json({ error: 'Use "Change password" for your own account' });
-  const target = db.prepare('SELECT id, username FROM users WHERE id = ? AND is_demo = 0').get(id);
+  const target = db.prepare('SELECT id, username, email FROM users WHERE id = ? AND is_demo = 0').get(id);
   if (!target) return res.status(404).json({ error: 'User not found' });
   const pw = tempPassword();
   db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, session_version = session_version + 1 WHERE id = ?')
     .run(bcrypt.hashSync(pw, 10), id);
   db.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').run(id); // signed out everywhere, so stop notifications too
-  res.json({ username: target.username, tempPassword: pw });
+  db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(id); // older links stop working
+  const user = { ...target, tempPassword: pw };
+  res.json({ ...user, emailed: await signup.sendAccess(user, false) });
 });
 
 app.post('/api/admin/users/:id/disabled', requireAdmin, (req, res) => {
@@ -338,7 +364,7 @@ signup.register(app);
 access.register(app, requireAdmin, createUser);
 
 // ---------- Subscription plans ----------
-app.get('/api/plans', (req, res) => res.json({ signup: mail.enabled, plans: plans.PLANS }));
+app.get('/api/plans', (req, res) => res.json({ signup: signup.open, reset: mail.enabled, plans: plans.PLANS }));
 app.get('/api/plan', requireAuth, (req, res) => res.json(plans.planOf(req.user.id)));
 
 // ---------- Static frontend (PWA) ----------

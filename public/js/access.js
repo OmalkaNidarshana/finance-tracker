@@ -95,17 +95,15 @@
   }
   async function approve(r) {
     await loadPlans();
-    const suggested = r.email.split('@')[0].replace(/[^A-Za-z0-9._-]/g, '').slice(0, 32);
     let made;
     form({
       title: `Approve ${r.name}`,
       submit: 'Create account',
       fields: [
-        { id: 'username', label: 'Username', value: suggested, autocomplete: 'off', required: true },
-        { id: 'plan', label: 'Plan', type: 'select', options: plans.map(p => [p.id, `${p.name}: ${limitText(p)}, $${p.price}`]), value: r.plan, hint: 'You get a temporary password to send them. They choose their own at first login.' }
+        { id: 'plan', label: 'Plan', type: 'select', options: plans.map(p => [p.id, `${p.name}: ${limitText(p)}, $${p.price}`]), value: r.plan, hint: `They log in with ${escapeHtml(r.email)}, and get an email with a temporary password and a link to create their own.` }
       ],
       onSubmit: async (v) => { made = await api(`/api/admin/access-requests/${r.id}/approve`, { method: 'POST', body: v }); },
-      onDone: () => { showTempPassword(made.username, made.tempPassword, 'Account created'); loadRequests(); afterApprove(); }
+      onDone: () => { showTempPassword(made, 'Account created'); loadRequests(); afterApprove(); }
     });
   }
   $('#requests-list').addEventListener('click', async (e) => {

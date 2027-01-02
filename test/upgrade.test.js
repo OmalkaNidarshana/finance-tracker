@@ -33,6 +33,6 @@ test('upgrade from the previous database layout', async (t) => {
   assert.equal(entries.length, 1); // old payments do not suddenly create income
   assert.equal(entries[0].account_id, null);
   // People from before subscriptions stay unlimited; new ones start on Free
-  await call('POST', '/api/admin/users', { username: 'new' });
+  await call('POST', '/api/admin/users', { email: 'new@example.com' });
   assert.deepEqual((await call('GET', '/api/admin/users')).data.map((u) => u.plan.id), ['unlimited', 'unlimited', 'free']);
 });

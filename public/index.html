@@ -27,8 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&display=swap" rel="stylesheet">
 <!-- When the frontend changes, bump ?v= here and in sw.js together -->
-<link rel="stylesheet" href="/css/brand.css?v=20">
-<link rel="stylesheet" href="/css/style.css?v=20">
+<link rel="stylesheet" href="/css/brand.css?v=21">
+<link rel="stylesheet" href="/css/style.css?v=21">
 </head>
 <body>
 
@@ -65,8 +65,8 @@
         <h1>Welcome back <span aria-hidden="true">👋</span></h1>
         <p class="hint">Log in to see your money.</p>
         <p id="login-notice" class="notice hidden" role="status"></p>
-        <label for="login-username">Username</label>
-        <input type="text" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+        <label for="login-username">Email</label>
+        <input type="text" id="login-username" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
         <label for="login-password">Password</label>
         <div class="password-field">
           <input type="password" id="login-password" autocomplete="current-password" required>
@@ -354,9 +354,9 @@
 
         <div id="admin-panel" class="block hidden">
           <h2 class="titled"><span class="emo h-pink" aria-hidden="true">👥</span>People</h2>
-          <p class="hint">Each person only sees their own entries and loans. Add them here, hand over the temporary password, and they choose their own at first login.</p>
+          <p class="hint">Each person only sees their own entries and loans. Add them by email: they get a temporary password and a link to create their own.</p>
           <form id="newuser-form" class="inline-form">
-            <input type="text" id="newuser-name" aria-label="New username" placeholder="New username" autocapitalize="none" spellcheck="false" required>
+            <input type="email" id="newuser-email" aria-label="Email of the new person" placeholder="name@example.com" autocomplete="off" autocapitalize="none" spellcheck="false" required>
             <button type="submit" class="btn btn-primary">Add person</button>
           </form>
           <p id="newuser-error" class="form-error hidden" role="alert"></p>
@@ -522,7 +522,7 @@
       <h2 id="temp-title">Temporary password</h2>
       <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <p class="hint">Give this to <strong id="temp-user"></strong> now. It is shown only once and they must change it when they first log in.</p>
+    <p class="hint" id="temp-hint"></p>
     <div class="temp-box"><code id="temp-pw"></code></div>
     <div class="modal-actions">
       <button type="button" class="btn btn-primary" id="temp-copy">Copy password</button>
@@ -539,15 +539,15 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="/js/brand.js?v=20"></script>
-<script src="/js/icons.js?v=20"></script>
-<script src="/js/app.js?v=20"></script>
-<script src="/js/loans.js?v=20"></script>
-<script src="/js/plan.js?v=20"></script>
-<script src="/js/reports.js?v=20"></script>
-<script src="/js/import.js?v=20"></script>
-<script src="/js/reminders.js?v=20"></script>
-<script src="/js/subscription.js?v=20"></script>
-<script src="/js/access.js?v=20"></script>
+<script src="/js/brand.js?v=21"></script>
+<script src="/js/icons.js?v=21"></script>
+<script src="/js/app.js?v=21"></script>
+<script src="/js/loans.js?v=21"></script>
+<script src="/js/plan.js?v=21"></script>
+<script src="/js/reports.js?v=21"></script>
+<script src="/js/import.js?v=21"></script>
+<script src="/js/reminders.js?v=21"></script>
+<script src="/js/subscription.js?v=21"></script>
+<script src="/js/access.js?v=21"></script>
 </body>
 </html>

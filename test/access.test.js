@@ -60,11 +60,12 @@ test('access requests', async (t) => {
   assert.deepEqual([sara.email, sara.company, sara.plan_name, sara.status], ['sara@example.com', 'Silva Traders', 'Plus', 'new']);
 
   const url = `/api/admin/access-requests/${sara.id}/approve`;
-  assert.equal((await admin('POST', url, { username: 'admin', plan: 'plus' })).status, 400); // taken: the request stays open
-  const made = await admin('POST', url, { username: 'sara', plan: 'plus' });
+  assert.equal((await admin('POST', url, { plan: 'gold' })).status, 400); // the request stays open
+  const made = await admin('POST', url, { plan: 'plus' });
   assert.equal(made.status, 200);
-  assert.equal((await admin('POST', url, { username: 'sara2', plan: 'plus' })).status, 400);
-  const user = await s.login('sara', made.data.tempPassword);
+  assert.equal(made.data.emailed, false); // no email settings here, so the admin has to pass it on
+  assert.equal((await admin('POST', url, { plan: 'plus' })).status, 400);
+  const user = await s.login('Sara@Example.com', made.data.tempPassword);
   assert.equal((await user('GET', '/api/me')).data.mustChangePassword, true);
   const row = (await admin('GET', '/api/admin/users')).data.find((u) => u.username === 'sara');
   assert.deepEqual([row.email, row.plan.id], ['sara@example.com', 'plus']);

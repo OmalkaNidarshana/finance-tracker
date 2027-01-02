@@ -32,7 +32,7 @@
         <p class="price-amount">$${p.price}<span> a month</span></p><p>${limitText(p)}</p></div>`;
     }).join('');
     // Online payment is not connected yet: plans are changed by the admin
-    const mail = `mailto:${window.BRAND.companyEmail}?subject=${encodeURIComponent(`${window.BRAND.name}: change my plan`)}&body=${encodeURIComponent(`Username: ${signedIn ? state.me.username : ''}\nPlan I would like: `)}`;
+    const mail = `mailto:${window.BRAND.companyEmail}?subject=${encodeURIComponent(`${window.BRAND.name}: change my plan`)}&body=${encodeURIComponent(`Account: ${signedIn ? state.me.email || state.me.username : ''}\nPlan I would like: `)}`;
     $('#prices-note').innerHTML = `Every plan has all features. <a href="/refunds.html" target="_blank">Refund policy</a>. ${signedIn ? `To change your plan, <a href="${escapeHtml(mail)}">email us</a>.` : 'Start free and change your plan at any time.'}`;
     openModal('#prices-modal', '[data-close]');
   }
@@ -61,20 +61,19 @@
     title: 'Create account',
     submit: 'Create account',
     fields: [
-      { id: 'username', label: 'Username', autocomplete: 'username', required: true },
       { id: 'email', label: 'Email', type: 'email', autocomplete: 'email', required: true },
       newPassword, { ...repeat, hint: 'The Free plan has 100 records in total. No card needed. By creating an account you agree to the <a href="/terms.html" target="_blank">terms</a> and <a href="/privacy.html" target="_blank">privacy policy</a>.' }
     ],
     onSubmit: async (v) => {
       same(v);
-      await api('/api/signup', { method: 'POST', body: { username: v.username, email: v.email, password: v.password } });
+      await api('/api/signup', { method: 'POST', body: { email: v.email, password: v.password } });
       notice(`Check ${v.email} and open the link we sent to finish creating your account.`);
     }
   }));
   $('#open-forgot').addEventListener('click', () => form({
     title: 'Forgot password',
     submit: 'Send link',
-    fields: [{ id: 'email', label: 'Email', type: 'email', autocomplete: 'email', required: true, hint: 'If the admin created your account, ask them to reset your password instead.' }],
+    fields: [{ id: 'email', label: 'Email', type: 'email', autocomplete: 'email', required: true, hint: 'If your account has no email address yet, ask the admin to reset your password.' }],
     onSubmit: async (v) => {
       await api('/api/password/forgot', { method: 'POST', body: v });
       notice(`If an account uses ${v.email}, a link to choose a new password is on its way.`);
@@ -90,9 +89,9 @@
     if (confirmToken) {
       let text;
       try {
-        const { username } = await api('/api/signup/confirm', { method: 'POST', body: { token: confirmToken } });
-        text = `Your account is ready. Log in as ${username}.`;
-        if (!state.me) $('#login-username').value = username;
+        const { email } = await api('/api/signup/confirm', { method: 'POST', body: { token: confirmToken } });
+        text = `Your account is ready. Log in with ${email}.`;
+        if (!state.me) $('#login-username').value = email;
       } catch (err) { text = err.message; }
       if (state.me) toast(text); else notice(text);
     }
@@ -107,7 +106,11 @@
         notice('Your password was changed. Log in with the new one.');
       }
     });
-    try { $('#signup-links').classList.toggle('hidden', !(await api('/api/plans')).signup); } catch (e) { /* offline */ }
+    try {
+      const { signup, reset } = await api('/api/plans');
+      $('#open-signup').classList.toggle('hidden', !signup);
+      $('#signup-links').classList.toggle('hidden', !reset);
+    } catch (e) { /* offline */ }
   }
 
   Object.assign(window.App, { loadPlan, editPlan, start, clearNotice: () => notice(''), notice, limitText, planLook: look });

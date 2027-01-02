@@ -11,7 +11,7 @@ test('accounts, budgets, recurring, goals, import, reports, receipts, privacy', 
   const now = today(), month = now.slice(0, 7);
 
   // A second person, to check nothing leaks between users
-  const { tempPassword } = (await call('POST', '/api/admin/users', { username: 'sara' })).data;
+  const { tempPassword } = (await call('POST', '/api/admin/users', { email: 'sara@example.com' })).data;
   const sara = await s.login('sara', tempPassword);
   await sara('POST', '/api/me/password', { current: tempPassword, next: 'sara-pass-1' });
 

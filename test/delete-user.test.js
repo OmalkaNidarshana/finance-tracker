@@ -35,7 +35,7 @@ test('deleting a person removes all their data and nobody else\'s', async (t) =>
   await fill(admin, 'admin-note');
   const before = counts();
 
-  const { id, tempPassword } = (await admin('POST', '/api/admin/users', { username: 'sara' })).data;
+  const { id, tempPassword } = (await admin('POST', '/api/admin/users', { email: 'sara@example.com' })).data;
   const sara = await s.login('sara', tempPassword);
   await sara('POST', '/api/me/password', { current: tempPassword, next: 'sara-pass-1' });
   await fill(sara, 'very-private-note');
@@ -57,5 +57,5 @@ test('deleting a person removes all their data and nobody else\'s', async (t) =>
   assert.deepEqual(db.pragma('foreign_key_check'), []);
   assert.equal((await sara('GET', '/api/transactions')).status, 401);
   for (const f of fs.readdirSync(dir)) assert.ok(!fs.readFileSync(path.join(dir, f)).includes('very-private-note'), f); // gone from the file itself
-  assert.equal((await admin('POST', '/api/admin/users', { username: 'sara' })).status, 200); // the name is free again
+  assert.equal((await admin('POST', '/api/admin/users', { email: 'sara@example.com' })).status, 200); // the name is free again
 });

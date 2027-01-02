@@ -17,16 +17,17 @@ desktop. One Node.js process, one SQLite file — nothing else to configure.
   principal, the way an informal loan is normally settled. Loans marked
   fully repaid automatically move to "Settled".
 - **Multiple people, fully separate** — each person logs in with their own
-  username and password and only ever sees their own entries and loans.
-  The admin (first account) adds people from the Account page and hands over
-  a temporary password; the person must choose their own at first login.
-  People can also sign up themselves once email is set up (see below). The admin can reset a password or disable a
+  email and password and only ever sees their own entries and loans.
+  The admin (first account) adds people by email from the Account page. They are
+  emailed a temporary password and a link to create their own.
+  People can also sign up themselves if you allow it (see below). The admin can reset a password or disable a
   person (their data is kept).
 - **Live demo** — anyone can open a read-only copy of the app with sample data from
   the login page. It has no Account page, and its data is renewed every day.
 - **Request access** — visitors leave their details, company (optional) and the plan
   they want. The admin approves or declines on the Account page; approving creates
-  the account with a temporary password.
+  the account and emails the person a temporary password and a link. Each new
+  request is emailed to `ACCESS_REQUEST_EMAIL` (info@anovextechnologies.com if empty).
 - **Subscription plans** — Free (100 records in total), Starter ($5, 500), Plus
   ($15, 1,000) and Unlimited ($25). Prices and limits are in `lib/plans.js`.
 - **Plan** — monthly budgets with warnings, accounts (cash, bank, card) with
@@ -116,9 +117,11 @@ older database. Your own data is not touched.
   everyone who had an account before subscriptions, are unlimited.
 - **Payments are not connected yet:** the admin sets a person's plan, and
   optionally its last day, under Account, People, "Plan".
-- **Public sign-up** turns on when `SMTP_URL`, `MAIL_FROM` and `APP_URL` are set
-  in `.env`. New people must confirm their email. This also turns on "Forgot
-  password?" for accounts that have an email address.
+- **Email** turns on when `SMTP_URL`, `MAIL_FROM` and `APP_URL` are set in `.env`
+  (see DEPLOY.md): temporary passwords, request notices and "Forgot password?".
+  Without it, the admin is shown the temporary password to pass on.
+- **Public sign-up** also needs `PUBLIC_SIGNUP=true`, because it skips your
+  approval. New people must confirm their email.
 - **Terms, privacy and refunds** are `public/terms.html`, `privacy.html` and
   `refunds.html`. Fill in every highlighted blank before opening sign-up
   (`grep -n "<mark>" public/*.html` lists them), and update them when plans,
@@ -131,8 +134,9 @@ older database. Your own data is not touched.
   `.env` (so your old password still works), and assigns all existing
   entries and loans to it. Set `ADMIN_USERNAME` in `.env` to use a name other
   than `admin`. Back up `data/ledger.db` before upgrading.
-- **Adding someone:** log in as admin, open Account, "Add person". Copy the
-  temporary password shown (it is displayed once).
+- **Adding someone:** log in as admin, open Account, type their email, "Add person".
+- **Accounts without an email** (made before email login) keep logging in with
+  their username. Use "Add email" next to each one, including your own.
 - **Deleting someone:** Account, People, "Delete". This removes the person and
   everything they recorded, for good. Backups made earlier still contain it.
 - **Forgotten password:** admin uses "Reset password" next to the person.
